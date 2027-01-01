@@ -6,6 +6,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 pub type Error = &'static str;
+pub(crate) const STREAM_IDLE: Duration = Duration::from_secs(300);
 pub(crate) const MAX_REQUEST: usize = 16 * 1024 * 1024;
 const MAX_DISCOVERY_RESPONSE: usize = 256 * 1024;
 
@@ -96,9 +97,17 @@ pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
         .no_proxy()
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(3))
-        .timeout(timeout)
+        .read_timeout(timeout)
         .build()
         .map_err(|_| "endpoint_unavailable")
+}
+
+pub(crate) fn stream_error(error: reqwest::Error) -> Error {
+    match request_error(error) {
+        "timeout" => "idle",
+        "endpoint_unavailable" => "connection_interrupted",
+        reason => reason,
+    }
 }
 
 pub(crate) fn request_error(error: reqwest::Error) -> Error {
@@ -150,7 +159,7 @@ fn model_id(value: &str) -> bool {
 
 /// Which answer shape a call returns; the SSE module reads it as it parses one stream.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Wire { OpenAi, OpenAiResponses, Anthropic }
+pub enum Wire { OpenAi, OpenAiResponses, Anthropic, Gemini }
 
 pub fn validate_key(key: &str) -> Result<(), Error> {
     if !(1..=2048).contains(&key.len()) || !key.bytes().all(|c| c.is_ascii_graphic()) {
@@ -256,7 +265,7 @@ pub async fn discover(
     headers: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, Error> {
     let request = base.join("models").map_err(|_| "endpoint_unavailable")?;
-    let mut res = accepted(authorize(client(timeout)?.get(request), protocol, key, headers)?.send().await.map_err(request_error)?).await?;
+    let mut res = accepted(authorize(client(timeout)?.get(request).timeout(timeout), protocol, key, headers)?.send().await.map_err(request_error)?).await?;
     if !json_content(res.headers().get("content-type")) { return Err("invalid_response"); }
     let mut bytes = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(request_error)? {
@@ -447,16 +456,17 @@ pub async fn chat(
         return Err("invalid_response");
     }
     let mut frames = crate::device_model_sse::SseFrames::new(match protocol {
-        Protocol::OpenaiChat | Protocol::GeminiNative => Wire::OpenAi,
+        Protocol::OpenaiChat => Wire::OpenAi,
+        Protocol::GeminiNative => Wire::Gemini,
         Protocol::OpenaiResponses => Wire::OpenAiResponses,
         Protocol::AnthropicMessages => Wire::Anthropic,
     });
-    while let Some(chunk) = res.chunk().await.map_err(request_error)? {
+    while let Some(chunk) = res.chunk().await.map_err(stream_error)? {
         if frames.push(&chunk, key, &mut emit)? {
             return Ok(());
         }
     }
-    Err("invalid_response")
+    frames.finish()
 }
 
 #[cfg(test)]

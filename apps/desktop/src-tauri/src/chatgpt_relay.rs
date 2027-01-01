@@ -222,7 +222,8 @@ fn relay_error(error: Error) -> Error {
         "model_unavailable" => "model_not_found",
         "network_error" => "connection_interrupted",
         "usage_limit" => "quota_exhausted",
-        "invalid_response" | "cancelled" | "endpoint_unavailable" | "timeout"
+        "invalid_response" | "frame_bytes" | "total_bytes" | "idle"
+        | "cancelled" | "endpoint_unavailable" | "timeout"
         | "quota_exhausted" | "insufficient_quota" | "rate_limited" | "connection_interrupted" => error,
         _ => "upstream_rejected",
     }

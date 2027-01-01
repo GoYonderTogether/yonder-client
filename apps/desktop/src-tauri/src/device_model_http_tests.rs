@@ -94,6 +94,37 @@ fn synthetic_upstream(response: &'static str, protocol: Protocol, expected_key: 
 }
 
 #[test]
+fn read_idle_renews_on_progress_and_expires_on_a_stalled_body() {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let (done, stop) = std::sync::mpsc::channel();
+    let server = std::thread::spawn(move || {
+        let mut socket = BufReader::new(listener.accept().unwrap().0);
+        socket.get_mut().set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut headers = String::new();
+        while !headers.ends_with("\r\n\r\n") {
+            assert_ne!(socket.read_line(&mut headers).unwrap(), 0);
+        }
+        let socket = socket.get_mut();
+        socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n").unwrap();
+        for _ in 0..5 {
+            std::thread::sleep(Duration::from_millis(250));
+            socket.write_all(b"a").unwrap();
+        }
+        let _ = stop.recv_timeout(Duration::from_secs(5));
+    });
+    tauri::async_runtime::block_on(async {
+        let mut response = client(Duration::from_secs(1)).unwrap().get(url).send().await.unwrap();
+        let mut received = 0;
+        while received < 5 { received += response.chunk().await.unwrap().unwrap().len(); }
+        assert_eq!(stream_error(response.chunk().await.unwrap_err()), "idle");
+    });
+    done.send(()).unwrap();
+    server.join().unwrap();
+}
+
+#[test]
 fn real_http_on_isolated_loopback_uses_only_the_expected_routes() {
     const FIXTURE_KEY: &str = "synthetic-test-key";
     let (base, worker) = synthetic_upstream(

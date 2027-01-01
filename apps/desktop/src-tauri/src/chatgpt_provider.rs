@@ -332,7 +332,7 @@ pub(crate) async fn access_with_account(
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
     let mut provider = device.in_scope(context, generation, || required(store.read()?))?;
-    let client = oauth::client(provider.proxy.as_deref())?;
+    let proxy = provider.proxy.clone();
     let account = provider.account_mut(account_id)?;
     if matches!(account.status, Status::NeedsReauth) {
         return Err("needs_reauth");
@@ -343,7 +343,7 @@ pub(crate) async fn access_with_account(
     };
     let now = oauth::unix_now();
     if account.credentials.refresh_due(now) {
-        match oauth::refresh(&account.credentials, &client).await {
+        match oauth::refresh(&account.credentials, &oauth::client(proxy.as_deref())?).await {
             Ok(credentials) => account.credentials = credentials,
             Err("needs_reauth") => {
                 account.status = Status::NeedsReauth;
@@ -361,6 +361,15 @@ pub(crate) async fn access_with_account(
     if now >= account.credentials.expires_at {
         return Err("refresh_too_early");
     }
+    // A streaming request must not inherit the OAuth client's 25-second total deadline.
+    let client = if selection.is_some() {
+        oauth::client_builder(proxy.as_deref())?
+            .read_timeout(crate::device_model_http::STREAM_IDLE)
+            .build()
+            .map_err(|_| "network_error")?
+    } else {
+        oauth::client(proxy.as_deref())?
+    };
     Ok((http::Session {
         client,
         token: account.credentials.access_token.clone(),

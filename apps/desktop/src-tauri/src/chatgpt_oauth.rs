@@ -94,6 +94,13 @@ fn challenge_secret() -> Result<String, Error> {
 }
 
 pub(crate) fn client(proxy: Option<&str>) -> Result<Client, Error> {
+    client_builder(proxy)?
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|_| "network_error")
+}
+
+pub(crate) fn client_builder(proxy: Option<&str>) -> Result<reqwest::ClientBuilder, Error> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut builder = Client::builder();
     if let Some(address) = proxy {
@@ -102,12 +109,9 @@ pub(crate) fn client(proxy: Option<&str>) -> Result<Client, Error> {
             .no_proxy()
             .proxy(reqwest::Proxy::all(address).map_err(|_| "invalid_proxy")?);
     }
-    builder
+    Ok(builder
         .redirect(Policy::none())
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(25))
-        .build()
-        .map_err(|_| "network_error")
+        .connect_timeout(Duration::from_secs(10)))
 }
 
 #[derive(Deserialize)]

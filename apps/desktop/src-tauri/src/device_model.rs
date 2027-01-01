@@ -46,6 +46,7 @@ struct Profile {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ready {
+    stream_idle: bool,
     max_request_bytes: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     protocol: Option<http::Protocol>,
@@ -68,6 +69,7 @@ impl Profile {
         // The default wire is named explicitly: a reader must not have to guess which of the four
         // a profile means, and the OpenAI chat name is no longer the default spelling.
         Ready {
+            stream_idle: true,
             max_request_bytes: http::MAX_REQUEST,
             protocol: Some(self.protocol),
             endpoint_id: self.endpoint_id, revision: self.revision, label: self.label,
@@ -257,6 +259,7 @@ pub fn device_model_ready(
     // A locked subscription store must not take unrelated device endpoints offline.
     if let Ok(Some(provider)) = crate::chatgpt_provider_store::Storage::new(&app,&context).and_then(|store| store.read()) {
         ready.extend(provider.approved().map(|(_, grant, _, label)| Ready {
+            stream_idle: true,
             max_request_bytes: http::MAX_REQUEST,
             protocol: Some(http::Protocol::OpenaiResponses),
             endpoint_id: grant.endpoint_id.clone(), revision: grant.revision, label,
@@ -360,6 +363,8 @@ pub struct Request {
     endpoint_id: String,
     revision: u32,
     expires_at_ms: u64,
+    #[serde(default)]
+    stream_idle: bool,
     operation: Operation,
     #[serde(default)]
     protocol: http::Protocol,
@@ -377,6 +382,25 @@ pub struct ResultData {
 pub enum NativeFrame {
     Data { data: String },
     Done,
+}
+
+// New peers use expiresAt only to admit the request. Both HTTP clients bound blocked reads,
+// and the existing cancellation receiver still interrupts the whole operation, including auth.
+async fn chat_deadline(
+    stream_idle: bool,
+    remaining: Duration,
+    work: impl Future<Output = Result<(), Error>>,
+) -> Result<(), Error> {
+    if stream_idle {
+        return work.await;
+    }
+    tokio::time::timeout(remaining.min(Duration::from_secs(120)), work)
+        .await.map_err(|_| "timeout")?
+        .map_err(|error| match error {
+            "frame_bytes" | "total_bytes" => "invalid_response",
+            "idle" => "timeout",
+            _ => error,
+        })
 }
 
 #[tauri::command]
@@ -431,13 +455,15 @@ pub async fn device_model_execute(
                 (target, Operation::Chat) => {
                     let emit = |data| channel.send(NativeFrame::Data { data }).map_err(|_| "cancelled");
                     let body = request.body.ok_or("upstream_rejected")?;
-                    if let Some((base, key, headers)) = target {
-                        http::chat(base, deadline.min(Duration::from_secs(120)), request.protocol, key.as_deref(), &headers, body, emit).await?;
-                    } else {
-                        let provider = app.state::<crate::chatgpt_provider_store::ProviderState>();
-                        tokio::time::timeout(deadline, crate::chatgpt_relay::run(&app,&state,&provider,&context,generation,
-                            &request.endpoint_id,request.revision,request.protocol,body,emit)).await.map_err(|_|"timeout")??;
-                    }
+                    chat_deadline(request.stream_idle, deadline, async {
+                        if let Some((base, key, headers)) = target {
+                            http::chat(base, http::STREAM_IDLE, request.protocol, key.as_deref(), &headers, body, emit).await
+                        } else {
+                            let provider = app.state::<crate::chatgpt_provider_store::ProviderState>();
+                            crate::chatgpt_relay::run(&app, &state, &provider, &context, generation,
+                                &request.endpoint_id, request.revision, request.protocol, body, emit).await
+                        }
+                    }).await?;
                     channel.send(NativeFrame::Done).map_err(|_| "cancelled")?;
                     Ok(ResultData { models: None })
                 }
@@ -497,6 +523,20 @@ mod tests {
     }
 
     #[test]
+    fn only_negotiated_chat_can_outlive_its_start_deadline() {
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "requestId":"test","endpointId":"abcdefab-0123-4456-8abc-012345abcdef",
+            "revision":1,"expiresAtMs":10,"operation":"chat","streamIdle":true
+        })).unwrap();
+        tauri::async_runtime::block_on(async {
+            let deadline = Duration::from_millis(5);
+            let work = || async { tokio::time::sleep(Duration::from_millis(50)).await; Ok(()) };
+            assert_eq!(chat_deadline(false, deadline, work()).await, Err("timeout"));
+            assert_eq!(chat_deadline(request.stream_idle, deadline, work()).await, Ok(()));
+        });
+    }
+
+    #[test]
     fn accepts_only_explicit_v4_and_v5_endpoint_ids() {
         assert!(endpoint_id("abcdefab-0123-4456-8abc-012345abcdef"));
         assert!(endpoint_id("abcdefab-0123-5456-8abc-012345abcdef"));
@@ -520,12 +560,14 @@ mod tests {
         let mut request: Request = serde_json::from_value(serde_json::json!({
             "requestId":"test","endpointId":&profile.endpoint_id,"revision":1,"expiresAtMs":10,"operation":"discover"
         })).unwrap();
+        assert!(!request.stream_idle);
         assert!(profile.matches_request(&context, &request));
         request.protocol = http::Protocol::AnthropicMessages;
         assert!(!profile.matches_request(&context, &request));
         // The wire is always named, so no reader has to infer it from a missing field.
         let ready = serde_json::to_value(profile.ready()).unwrap();
         assert_eq!(ready["maxRequestBytes"], 16_777_216);
+        assert_eq!(ready["streamIdle"], true);
         assert_eq!(
             ready.get("protocol").and_then(|value| value.as_str()),
             Some("openai-chat")

@@ -50,8 +50,7 @@ fn request(
             .timeout(Duration::from_secs(15)),
         RESPONSES => client
             .post(RESPONSES)
-            .header("content-type", "application/json")
-            .timeout(Duration::from_secs(120)),
+            .header("content-type", "application/json"),
         _ => return Err("invalid_request"),
     };
     let mut builder = builder
@@ -250,12 +249,12 @@ pub(crate) async fn stream(
     if !valid_id(model) {
         return Err("invalid_request");
     }
-    send_frames(session, body, MAX_JSON, |frame| {
+    // Direct, text-only tasks still use their original absolute deadline.
+    tokio::time::timeout(Duration::from_secs(120), send_frames(session, body, MAX_JSON, |frame| {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         response_event(&event, &mut emit)
-    })
-    .await
+    })).await.map_err(|_| "timeout")?
 }
 
 // The Codex backend is stateless. Adapt only after validating the incoming relay request.
@@ -323,7 +322,6 @@ fn codex_parser() -> SseFrames {
     // of the 64 KiB device batch, then trim redundant fields after credential checks.
     SseFrames::new(Wire::OpenAiResponses)
         .with_errors(upstream_error)
-        .with_line_limit(MAX_JSON)
 }
 
 async fn receive(
@@ -351,14 +349,14 @@ async fn receive(
         require_astra,
         ..Default::default()
     };
-    while let Some(bytes) = response.chunk().await.map_err(request_error)? {
+    while let Some(bytes) = response.chunk().await.map_err(crate::device_model_http::stream_error)? {
         if parser.push(&bytes, Some(token), &mut |frame| {
             guard.forward(frame, token, account_id, &mut emit)
         })? {
             return Ok(());
         }
     }
-    Err("invalid_response")
+    parser.finish()
 }
 
 /// Keep a possible echoed credential prefix across text and tool argument deltas. Whole
@@ -366,7 +364,6 @@ async fn receive(
 #[derive(Default)]
 struct ResponseGuard {
     require_astra: bool,
-    saw_text: bool,
     held: Vec<String>,
     prefix: String,
 }
@@ -410,37 +407,8 @@ impl ResponseGuard {
                 }
             }
         }
-        // Only the delivery status, usage, model and effort are needed downstream.
-        // Request echoes and provider metadata may contain workspace identifiers.
-        let mut final_text = String::new();
-        if event["type"] == "response.completed" {
-            let response = &event["response"];
-            if !response["error"].is_null()
-                || (!response["status"].is_null() && response["status"] != "completed")
-            {
-                return Err("upstream_rejected");
-            }
-            if !self.saw_text {
-                for item in response["output"].as_array().into_iter().flatten() {
-                    if item["type"] == "message" && item["role"] == "assistant" {
-                        for part in item["content"].as_array().into_iter().flatten() {
-                            if part["type"] == "output_text" {
-                                if let Some(text) = part["text"].as_str() {
-                                    final_text.push_str(text);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if event["type"] == "response.output_text.delta"
-            && event["delta"].as_str().is_some_and(|s| !s.is_empty())
-        {
-            self.saw_text = true;
-        }
-        let frame = if limited {
-            // SseFrames has reduced this terminal to the reason, token counts and call marker.
+        let frame = if limited || event["type"] == "response.completed" {
+            // SseFrames already reduced the terminal to safe status, usage and tool receipts.
             frame
         } else if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
         {
@@ -459,7 +427,6 @@ impl ResponseGuard {
         if let Some(delta) = event.get("delta").and_then(Value::as_str) {
             self.prefix.push_str(delta);
         }
-        self.prefix.push_str(&final_text);
         let mut held = 0;
         for secret in secrets {
             if crate::device_model_http::contains_credential(&event, secret)
@@ -476,7 +443,7 @@ impl ResponseGuard {
             );
         }
         if frame.len() > 64 * 1024 {
-            return Err("invalid_response");
+            return Err("frame_bytes");
         }
         if held > 0 && event["type"] != "response.completed" && !limited {
             self.prefix.drain(..self.prefix.len() - held);
@@ -486,14 +453,6 @@ impl ResponseGuard {
         self.prefix.clear();
         for pending in self.held.drain(..) {
             emit(pending)?;
-        }
-        if !final_text.is_empty() {
-            let delta = json!({"type":"response.output_text.delta","delta": final_text});
-            let frame = format!("data: {delta}\n\n");
-            if frame.len() > 64 * 1024 {
-                return Err("invalid_response");
-            }
-            emit(frame)?;
         }
         emit(frame)
     }
