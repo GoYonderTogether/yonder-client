@@ -56,6 +56,8 @@ node apps/headless/src/cli.mjs install-service
 
 每份授权固定一个 UUID 端点和一个模型，授权变化时增加 revision。重连后校验当前设备、同步模型并声明在线。同步会替换该设备的设备同步清单，同一设备只运行一个同步进程。检测到清单外的同设备端点时停止同步，保留原有配置。初始化失败会在后续心跳重试，不改变终端或文件权限。修改配置或取消环境变量后需重启进程。停用后已有供应商会显示离线。
 
-独立服务通过 Unix 套接字提供 HTTP `POST /v1/responses`，校验 `X-Yonder-Endpoint-Id`、`X-Yonder-Revision`、模型和请求内容。请求为 Responses JSON（`stream: true`、`store: false`）。服务自行保存上游凭据、处理续期与脱敏。成功返回 HTTP 200 和 `text/event-stream`，每个事件含 JSON data，单帧不超过 64 KiB。收到 `response.completed` 后客户端补发 `[DONE]`，提前断开按失败处理。失败返回非 200 和形如 `{"error":"quota_exhausted"}` 的 JSON。无法识别的错误码按上游拒绝处理。客户端断开时服务应取消上游请求。
+独立服务通过 Unix 套接字提供 HTTP `POST /v1/responses`，校验端点、版本、模型和请求内容，并负责凭据、续期与脱敏。请求使用 Responses JSON（`stream: true`、`store: false`）。响应为 SSE。客户端保持完整事件，首段立即发送，此后约每 64 毫秒或接近单片 64 KiB 时刷新，整条流最多 2 MiB。只有 `response.completed` 或明确到达 `max_output_tokens` 的 `response.incomplete` 才可补发 `[DONE]`。流提前断开须报告失败，取消时终止上游请求。
+
+设备在 `provider.relay.ready` 的对应端点声明 `streamIdle: true`。仅当网关在 chat 请求中也带回这个字段时，`expiresAt` 用于拒绝过期的启动请求，之后按流进度维护 300 秒空闲计时，取消 2,048 片的总数限制。旧网关或旧设备仍按原期限和片数处理。发现请求继续遵守原期限。
 
 设备在线只代表中转已连接。若要在设备模型不可用时自动转到小未，请在自动回退设置里确认允许设备转云。额外余额单独授权。

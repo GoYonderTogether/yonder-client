@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { flushCompletions, saveCompletion } from "./completions.mjs";
 import { apiRequest, DEFAULT_SERVER_URL, loadConfig, refreshSession, sameBinding } from "./config.mjs";
 import { runFileOperation } from "./files.mjs";
@@ -232,8 +233,13 @@ export async function runDaemon({ log = console.log } = {}) {
 					path,
 					config,
 					current,
-					(message) => {
-						if (ws === socket && ws.readyState === WebSocket.OPEN && !stopped) ws.send(JSON.stringify(message));
+					async (message, signal) => {
+						// WebSocket has no drain event. Stop pulling upstream while
+						// four full parts are queued, but leave control frames free.
+						while (signal && ws.bufferedAmount >= 4 * 65536) await delay(16, undefined, { signal });
+						signal?.throwIfAborted();
+						if (ws !== socket || ws.readyState !== WebSocket.OPEN || stopped) throw new Error("connection_interrupted");
+						ws.send(JSON.stringify(message));
 					},
 					AbortSignal.any([lifetime.signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)]),
 					lifetime.signal,

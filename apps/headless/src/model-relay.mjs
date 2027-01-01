@@ -30,8 +30,8 @@ const fields = new Set([
 	"parallel_tool_calls",
 ]);
 
-function check(value, code = "invalid_response") {
-	if (!value) throw new Error(code);
+function check(value, code = "invalid_response", fault) {
+	if (!value) throw Object.assign(new Error(code), { fault });
 }
 
 // Project local declarations explicitly. Never send socket paths or extra configuration fields.
@@ -100,7 +100,7 @@ export async function openModelRelay(path, config, grants, send, signal, disconn
 		result.synced.some((s) => s.endpointId === e.endpointId && s.enabled === true),
 	);
 	signal.throwIfAborted();
-	send({
+	await send({
 		type: "provider.relay.ready",
 		endpoints: approved.map(({ endpointId, revision, name }) => ({
 			endpointId,
@@ -108,6 +108,7 @@ export async function openModelRelay(path, config, grants, send, signal, disconn
 			label: name,
 			protocol,
 			maxRequestBytes,
+			streamIdle: true,
 		})),
 	});
 	return modelRelay(local.socketPath, approved, send, disconnected);
@@ -157,28 +158,15 @@ function outputLimit(response) {
 	};
 }
 
-async function stream(response, chunk) {
-	// Preserve whole SSE frames; the gateway bounds both byte count and relay sequence numbers.
-	let batch = "",
-		bytes = 0,
-		lastSent = 0,
-		sawText = false;
-	function flush() {
-		if (!batch) return;
-		chunk(batch);
-		batch = "";
-		bytes = 0;
-		lastSent = Date.now();
-	}
-	function append(event) {
-		const frame = `data: ${JSON.stringify(event)}\n\n`;
-		const size = Buffer.byteLength(frame);
-		check(size <= 65536);
-		if (bytes + size > 65536) flush();
-		batch += frame;
-		bytes += size;
-		if (!lastSent || Date.now() - lastSent >= 64) flush();
-	}
+function upstreamFailure({ error, fault }) {
+	const code = errors.has(error) ? error : "upstream_rejected";
+	if (code === "invalid_response" && (fault === "astra_frame_bytes" || fault === "astra_sse"))
+		return Object.assign(new Error(code), { fault });
+	return new Error(code);
+}
+
+async function* events(response) {
+	let sawText = false;
 	response.setEncoding("utf8");
 	let pending = "";
 	if (response.statusCode !== 200) {
@@ -186,8 +174,7 @@ async function stream(response, chunk) {
 			pending += part;
 			check(pending.length <= 4096);
 		}
-		const code = JSON.parse(pending).error;
-		throw new Error(errors.has(code) ? code : "upstream_rejected");
+		throw upstreamFailure(JSON.parse(pending));
 	}
 	check(response.headers["content-type"]?.split(";")[0] === "text/event-stream");
 	for await (const part of response) {
@@ -218,7 +205,7 @@ async function stream(response, chunk) {
 				(event.type === "response.incomplete" && !limited) ||
 				(event.type === "response.completed" && r?.status != null && r.status !== "completed")
 			) {
-				throw new Error(errors.has(event.error) ? event.error : "upstream_rejected");
+				throw upstreamFailure(event);
 			}
 			if (event.type === "response.output_text.delta" && event.delta) sawText = true;
 			if (limited && !sawText) {
@@ -228,18 +215,55 @@ async function stream(response, chunk) {
 					for (const part of item.content ?? [])
 						if (part.type === "output_text" && typeof part.text === "string") text += part.text;
 				}
-				if (text) append({ type: "response.output_text.delta", delta: text });
+				if (text) yield { type: "response.output_text.delta", delta: text };
 			}
-			append(limited ? outputLimit(r) : event);
-			if (limited || event.type === "response.completed") {
-				flush();
-				chunk("data: [DONE]\n\n");
-				return;
-			}
+			yield limited ? outputLimit(r) : event;
+			if (limited || event.type === "response.completed") return;
 		}
-		check(pending.length <= 65536);
+		check(Buffer.byteLength(pending) <= 65536, "invalid_response", "frame_bytes");
 	}
 	throw new Error("connection_interrupted");
+}
+
+// A timer can flush while the next read is blocked. Await each write before
+// accepting another frame so neither a slow socket nor a timer can reorder data.
+async function stream(response, chunk, progress) {
+	let batch = "",
+		bytes = 0,
+		writing,
+		timer;
+	function flush() {
+		clearTimeout(timer);
+		timer = undefined;
+		if (batch) {
+			writing = chunk(batch);
+			batch = "";
+			bytes = 0;
+		}
+		return writing;
+	}
+	try {
+		for await (const event of events(response)) {
+			if (writing) await writing;
+			const frame = `data: ${JSON.stringify(event)}\n\n`;
+			const size = Buffer.byteLength(frame);
+			check(size <= 65536, "invalid_response", "frame_bytes");
+			if (event.delta || event.type === "response.output_item.added") progress();
+			if (bytes + size > 65536) await flush();
+			batch += frame;
+			bytes += size;
+			if (!writing) await flush();
+			else timer ??= setTimeout(() => flush().catch((error) => response.destroy(error)), 64);
+		}
+		await flush();
+		await chunk("data: [DONE]\n\n");
+	} catch (error) {
+		if (error.message === "connection_interrupted" || error.code === "ECONNRESET") await flush();
+		throw error;
+	} finally {
+		clearTimeout(timer);
+		await writing;
+	}
 }
 
 function modelRelay(socketPath, endpoints, send, disconnected) {
@@ -252,28 +276,36 @@ function modelRelay(socketPath, endpoints, send, disconnected) {
 		if (msg.type !== "provider.relay.request" || running.has(relayId)) return;
 		const cancel = new AbortController();
 		const remaining = Date.parse(msg.expiresAt) - Date.now();
-		const deadline = AbortSignal.timeout(Math.min(120000, Math.max(1, remaining || 1)));
-		const signal = AbortSignal.any([deadline, cancel.signal, disconnected]);
+		// Only a new gateway can opt in. Older peers still enforce an absolute
+		// deadline and count every transport part, including the final marker.
+		const idle = msg.streamIdle === true && operation === "chat";
+		const deadline = new AbortController();
+		const timer = setTimeout(() => deadline.abort(), idle ? 300_000 : Math.min(120000, Math.max(1, remaining || 1)));
+		timer.unref?.();
+		const signal = AbortSignal.any([deadline.signal, cancel.signal, disconnected]);
 		let seq = 0,
 			total = 0,
 			response;
-		function chunk(part) {
+		async function chunk(part) {
 			signal.throwIfAborted();
 			const bytes = Buffer.byteLength(part);
 			total += bytes;
-			check(bytes <= 65536 && total <= 2097152 && seq < 2048);
+			check(bytes <= 65536, "invalid_response", "frame_bytes");
+			check(total <= 2097152, "invalid_response", "total_bytes");
+			check(idle || seq < 2048, "invalid_response", "part_count");
 			if (!seq)
-				send({
+				await send({
 					type: "provider.relay.head",
 					mode,
 					relayId,
 					status: 200,
 					contentType: operation === "discover" ? "application/json" : "text/event-stream",
 				});
-			send({ type: "provider.relay.chunk", mode, relayId, seq, part });
+			signal.throwIfAborted();
+			await send({ type: "provider.relay.chunk", mode, relayId, seq, part }, signal);
 			seq++;
 		}
-		let error;
+		let error, fault;
 		try {
 			const endpoint = endpoints.find((e) => e.endpointId === msg.endpointId && e.revision === msg.revision);
 			check(endpoint && msg.protocol === protocol, "endpoint_unavailable");
@@ -282,7 +314,7 @@ function modelRelay(socketPath, endpoints, send, disconnected) {
 			check(running.size < 12, "rate_limited");
 			running.set(relayId, cancel);
 			if (operation === "discover" && body === undefined) {
-				chunk(JSON.stringify({ data: endpoint.models.map(({ id }) => ({ id })) }));
+				await chunk(JSON.stringify({ data: endpoint.models.map(({ id }) => ({ id })) }));
 			} else {
 				check(
 					operation === "chat" &&
@@ -300,10 +332,10 @@ function modelRelay(socketPath, endpoints, send, disconnected) {
 				const encoded = JSON.stringify(body);
 				check(Buffer.byteLength(encoded) <= maxRequestBytes, "upstream_rejected");
 				response = await post(socketPath, endpoint, encoded, signal);
-				await stream(response, chunk);
+				await stream(response, chunk, () => idle && timer.refresh());
 			}
 		} catch (err) {
-			error = deadline.aborted
+			error = deadline.signal.aborted
 				? "timeout"
 				: errors.has(err.message)
 					? err.message
@@ -312,11 +344,21 @@ function modelRelay(socketPath, endpoints, send, disconnected) {
 						: seq
 							? "connection_interrupted"
 							: "endpoint_unavailable";
+			if (error === "invalid_response") fault = err.fault ?? "sse";
+			if (idle && deadline.signal.aborted) fault = "idle";
 		} finally {
+			clearTimeout(timer);
 			response?.destroy();
 			running.delete(relayId);
 		}
 		if (!disconnected.aborted && !cancel.signal.aborted)
-			send({ type: "provider.relay.end", mode, relayId, nextSeq: seq, ...(error ? { error } : {}) });
+			await send({
+				type: "provider.relay.end",
+				mode,
+				relayId,
+				nextSeq: seq,
+				...(error ? { error, stage: fault?.startsWith("astra_") ? "astra" : "headless" } : {}),
+				...(fault ? { fault } : {}),
+			});
 	};
 }
