@@ -81,6 +81,7 @@ export type ClientEvent =
 	| {
 			type: "connector.custom.ready";
 			allowedTools?: string[];
+			recordEvents?: string[];
 			allowWake?: boolean;
 			connectionId: string;
 			slug: string;
