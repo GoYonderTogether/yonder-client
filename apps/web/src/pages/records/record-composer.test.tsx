@@ -156,7 +156,7 @@ test("save private text with separate tags and place, without creating a chat me
 	expect(save).toBeDisabled();
 	expect(save.closest("[data-overlay-footer]")).toBeNull();
 	expect(save.closest("[data-overlay-body]")).toBeNull();
-	expect(screen.getByRole("switch", { name: "固定到记录顶部" })).not.toBeChecked();
+	expect(screen.getByRole("switch", { name: "固定到常看顶部" })).not.toBeChecked();
 	expect(screen.getByRole("button", { name: "语音" })).toBeEnabled();
 	expect(screen.queryByText("从回看选")).toBeNull();
 	fireEvent.change(screen.getByPlaceholderText("想记点什么？"), { target: { value: " 午后散步 " } });
@@ -172,7 +172,7 @@ test("save private text with separate tags and place, without creating a chat me
 	fireEvent.change(screen.getByPlaceholderText("给地点起个名字"), { target: { value: "公园" } });
 	fireEvent.click(screen.getByRole("button", { name: "完成" }));
 	await waitFor(() => expect(history.state?.attachmentPreview).not.toBe(marker));
-	fireEvent.click(screen.getByRole("switch", { name: "固定到记录顶部" }));
+	fireEvent.click(screen.getByRole("switch", { name: "固定到常看顶部" }));
 	fireEvent.click(save);
 	await waitFor(() => expect(calls.saved).toHaveBeenCalledTimes(1));
 	expect(calls.create.mock.calls[0]?.[0]).not.toHaveProperty("saved");
@@ -261,7 +261,7 @@ test("editing a legacy pin-only note to unpin it keeps it on the home page", asy
 			attachments: [],
 		},
 	});
-	const toggle = screen.getByRole("switch", { name: "固定到记录顶部" });
+	const toggle = screen.getByRole("switch", { name: "固定到常看顶部" });
 	expect(toggle).toBeChecked();
 	fireEvent.click(toggle);
 	fireEvent.click(screen.getByRole("button", { name: "保存" }));

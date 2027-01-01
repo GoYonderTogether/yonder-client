@@ -29,7 +29,6 @@
 }
 .record-quick-tags {
 	padding-block: var(--spacing-1);
-	border-bottom: 1px solid var(--color-border-subtle);
 	gap: var(--spacing-1);
 }
 .record-tag-strip {
@@ -68,8 +67,9 @@
 	text-overflow: ellipsis;
 }
 .record-quick-tags a[aria-current] span {
-	background: var(--color-accent-subtle);
-	color: var(--color-accent-text);
+	background: var(--color-bg-card);
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-medium);
 }
 .record-sidebar-tags a[aria-current] small {
 	color: var(--color-accent-text);

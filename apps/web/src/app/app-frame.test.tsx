@@ -349,6 +349,19 @@ test.each(["mobile", "wide"] as const)(
 	},
 );
 
+test("Back from the private profile restores the original Recall list entry", async () => {
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], {
+		initialEntries: ["/memory?view=recall&mode=timeline"],
+	});
+	render(<RouterProvider router={router} />);
+	const source = router.state.location.key;
+	await act(() => router.navigate("/memory/about"));
+	await act(() => capturedShell.back?.());
+	expect(router.state.location.key).toBe(source);
+	expect(router.state.historyAction).toBe("POP");
+	router.dispose();
+});
+
 test("legacy /tasks/scheduled renders as the tasks root and restores the original history entry", async () => {
 	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], {
 		initialEntries: ["/tasks/scheduled?from=legacy#top"],

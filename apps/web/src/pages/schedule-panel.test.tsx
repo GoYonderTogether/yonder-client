@@ -130,7 +130,7 @@ test("the menu includes pinning and edit fills the main Bot draft", () => {
 	show();
 	expect(screen.getByText("Recent runs")).not.toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "More" }));
-	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Pin to Records", "Delete"]);
+	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Pin to Saved", "Delete"]);
 	fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
 	expect(state.ask).toHaveBeenCalledWith("Change the scheduled task 「每日摘要」 to: ");
 });
@@ -180,7 +180,7 @@ test.each([false, true])("toggle Records pin for the schedule itself (pinned=%s)
 	show();
 	expect(state.record).toHaveBeenCalledWith("item:sch_1");
 	fireEvent.click(screen.getByRole("button", { name: "More" }));
-	fireEvent.click(screen.getByRole("menuitem", { name: pinned ? "Unpin from Records" : "Pin to Records" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: pinned ? "Unpin and remove from Saved" : "Pin to Saved" }));
 	expect(state.change).toHaveBeenCalledWith(
 		{ id: "item:sch_1", pinned: !pinned, ...(pinned && { saved: false }) },
 		expect.anything(),

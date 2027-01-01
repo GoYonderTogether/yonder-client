@@ -54,6 +54,8 @@ export function useFrameBack({
 			const source = navigation.currentState();
 			if (source?.fromMemoryFolders || (live.detail[0] === "files" && source?.fromFileLink))
 				return navigation.returnToSource();
+			const previous = navigation.previous();
+			if (live.detail[0] === "about" && previous?.split(/[?#]/)[0] === "/memory") return navigation.back(previous);
 			return navigation.back(memoryDetailParent(live.detail));
 		}
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));

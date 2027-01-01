@@ -20,43 +20,40 @@ export function durationLabel(ms: number | undefined) {
 }
 export function groupRecords(records: PersonalRecord[]) {
 	const pins: PersonalRecord[] = [];
-	const days = new Map<string, { key: string; date: Date; entries: PersonalRecord[] }>();
+	const entries: PersonalRecord[] = [];
 	const seen = new Set<string>();
 	for (const r of records) {
 		if (seen.has(r.id)) continue;
 		seen.add(r.id);
-		if (r.pinned) {
-			pins.push(r);
-			continue;
-		}
-		const date = recordDate(r.savedAt ?? r.at);
-		const key = dateKey(date);
-		const day = days.get(key) ?? { key, date, entries: [] };
-		day.entries.push(r);
-		days.set(key, day);
+		if (r.pinned) pins.push(r);
+		else entries.push(r);
 	}
-	return { pins, days: [...days.values()] };
+	return { pins, entries };
 }
 
 export function sourceTime(
 	value: string,
 	locale: string,
 	t: (key: string) => string,
-	includeTime = true,
+	mode: "full" | "card" = "full",
 	now = new Date(),
 ) {
 	const date = recordDate(value);
+	const today = dateKey(date) === dateKey(now);
+	if (mode === "card" && today) return wallTime(value) || t("records.today");
 	const yesterday = new Date(now);
 	yesterday.setDate(yesterday.getDate() - 1);
-	const label =
-		dateKey(date) === dateKey(now)
-			? t("records.today")
-			: dateKey(date) === dateKey(yesterday)
-				? t("records.yesterday")
-				: date.toLocaleDateString(locale, {
-						month: "short",
-						day: "numeric",
-						...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
-					});
-	return [label, includeTime && wallTime(value)].filter(Boolean).join(" ");
+	const showYear =
+		date.getFullYear() !== now.getFullYear() &&
+		(mode === "full" || date > now || date < new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30));
+	const label = today
+		? t("records.today")
+		: dateKey(date) === dateKey(yesterday)
+			? t("records.yesterday")
+			: date.toLocaleDateString(locale, {
+					month: "short",
+					day: "numeric",
+					...(showYear && { year: "numeric" }),
+				});
+	return [label, mode === "full" && wallTime(value)].filter(Boolean).join(" ");
 }

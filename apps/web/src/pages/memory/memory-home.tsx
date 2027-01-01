@@ -94,10 +94,15 @@ function GroupMeta({ summary }: { summary: MemoryGroupSummary }) {
 	);
 }
 
-function AboutEntry({ selected = false }: { selected?: boolean }) {
-	const { t } = useTranslation();
+export function AboutEntry({ selected = false, botName }: { selected?: boolean; botName?: string }) {
+	const { t, i18n } = useTranslation();
 	const navigate = useMemoryNavigation();
 	const descriptionId = useId();
+	const title = botName
+		? t("records.about", {
+				name: i18n.language.startsWith("zh") && /[a-z0-9]$/i.test(botName) ? `${botName} ` : botName,
+			})
+		: t("memory.aboutAiTitle");
 	const impression = useMemoryFile(ABOUT_PATHS[0]);
 	const content = impression.isSuccess ? impression.data.content : undefined;
 	const preview = typeof content === "string" ? documentPreview(content) : "";
@@ -105,12 +110,15 @@ function AboutEntry({ selected = false }: { selected?: boolean }) {
 		<ListGroup>
 			<ListRow
 				leading={<LockKeyhole size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />}
-				title={t("memory.aboutAiTitle")}
-				aria-label={t("memory.aboutAiTitle")}
+				title={title}
+				aria-label={title}
 				aria-describedby={preview ? descriptionId : undefined}
 				subtitle={
 					preview ? (
-						<span id={descriptionId} className="line-clamp-3 whitespace-normal wrap-anywhere">
+						<span
+							id={descriptionId}
+							className={botName ? "block truncate" : "line-clamp-3 whitespace-normal wrap-anywhere"}
+						>
 							{preview}
 						</span>
 					) : undefined

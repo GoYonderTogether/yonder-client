@@ -1,6 +1,6 @@
 import type { PersonalRecord } from "@yonder/protocol";
 import { Button, IconButton, Menu, type MenuItem, Segmented, Spinner } from "@yonder/ui-components";
-import { usePerson } from "@yonder/ui-data";
+import { useBot, usePerson } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import {
 	Bookmark,
@@ -19,7 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useRegisterRecordComposer } from "../../app/record-dock.tsx";
 import { useAppNotice } from "../../features/shared/notice.tsx";
-import { MemoryColumn } from "../memory/memory-home.tsx";
+import { AboutEntry, MemoryColumn } from "../memory/memory-home.tsx";
 import { RecallDetail } from "./recall-detail.tsx";
 import { RecallModes, recallMode } from "./recall-modes.tsx";
 import { RecallView } from "./recall-view.tsx";
@@ -56,8 +56,10 @@ function RecordMenu({
 	const notice = useAppNotice();
 	const pinOnly = r.kind === "note" || !!r.schedule;
 	const kept = r.saved || r.pinned;
-	const pinLabel = t(r.pinned ? "records.unpin" : "records.pin");
-	const bookmark = t(r.pinned ? "records.isPinned" : kept ? "recall.saved" : "records.save");
+	const pinLabel = r.schedule
+		? t(r.pinned ? "records.unpinSchedule" : "records.pinSchedule")
+		: t(r.pinned ? "records.unpin" : "records.pin");
+	const bookmark = t(r.pinned ? "records.isPinned" : kept ? "records.saved" : "records.addToHome");
 	const setMark = (patch: { saved?: boolean; pinned?: boolean }, receipt: string) => {
 		change.mutate(
 			{ id: r.id, ...patch },
@@ -104,14 +106,9 @@ function RecordMenu({
 					)}
 				/>
 			) : (
-				<IconButton
-					aria-label={bookmark}
-					title={bookmark}
-					disabled={change.isPending}
-					onClick={() => setMark({ saved: true }, t("records.saved"))}
-				>
-					<Bookmark />
-				</IconButton>
+				<Button variant="link" disabled={change.isPending} onClick={() => setMark({ saved: true }, t("records.saved"))}>
+					{bookmark}
+				</Button>
 			)}
 			{r.kind === "note" && <NoteMenu busy={change.isPending} onEdit={onEdit} onDelete={onDelete} />}
 		</>
@@ -149,6 +146,7 @@ export function RecordsPage() {
 	const { t } = useTranslation();
 	const { mode, listVisible } = useShellChrome();
 	const owner = usePerson()?.id;
+	const botName = useBot()?.displayName?.trim() || "AI";
 	const tag = useRecordTag();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -222,7 +220,7 @@ export function RecordsPage() {
 				className="record-tabs"
 				value={reviewing ? "recall" : "home"}
 				options={[
-					{ value: "home", label: t("nav.memory") },
+					{ value: "home", label: t("records.frequent") },
 					{ value: "recall", label: t("records.recall") },
 				]}
 				onChange={(value) => {
@@ -278,17 +276,21 @@ export function RecordsPage() {
 			>
 				<div hidden={!!id}>
 					{reviewing ? (
-						<RecallView
-							key={recallMode(params)}
-							onOpen={onOpen}
-							onAddPlace={() => setSheet({ kind: "new", place: true })}
-						/>
+						<>
+							{recallMode(params) === "timeline" && !location.state?.recallTag && <AboutEntry botName={botName} />}
+							<RecallView
+								key={recallMode(params)}
+								onOpen={onOpen}
+								onAddPlace={() => setSheet({ kind: "new", place: true })}
+							/>
+						</>
 					) : folders ? (
 						<MemoryColumn compact view={{ kind: "home" }} />
 					) : (
 						<>
 							{!listVisible && <RecordTags compact />}
 							<RecordFeed
+								botName={botName}
 								activeTag={tag}
 								menu={(record) => (
 									<NoteMenu

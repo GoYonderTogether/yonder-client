@@ -102,7 +102,7 @@ for (const width of [1280, 820, 390]) {
 		await expect(page).toHaveURL(/\/me\/connectors$/);
 		await page.goto("/memory");
 		const recordTabs = page.getByRole("radiogroup", { name: "记录" });
-		await expect(recordTabs.getByRole("radio", { name: "记录" })).toBeChecked();
+		await expect(recordTabs.getByRole("radio", { name: "常看" })).toBeChecked();
 		await expect(page.getByRole("button", { name: "搜索记录、文件或地点" })).toBeVisible();
 		await recordTabs.getByRole("radio", { name: "回看" }).click();
 		const views = page.getByRole("navigation", { name: "回看方式" });
@@ -173,9 +173,10 @@ test.describe("phone header", () => {
 		const all = bar.getByRole("link", { name: "全部", exact: true });
 		const manage = bar.getByRole("button", { name: "全部标签" });
 		await expect(all).toHaveAttribute("aria-current", "page");
-		await expect(page.locator(".record-pin")).toHaveCount(1);
-		await page.locator(".record-pins .record-expand").tap();
-		await expect(page.locator(".record-pin")).toHaveCount(2);
+		const pins = page.locator(".record-pin");
+		await expect(pins).toHaveCount(2);
+		await expect(pins.getByText("疫苗时间表", { exact: true })).toBeVisible();
+		await expect(pins.getByText("旅行攻略", { exact: true })).toBeVisible();
 		await manage.tap();
 		await page.getByRole("button", { name: long, exact: true }).tap();
 		const current = bar.getByRole("link", { name: long });

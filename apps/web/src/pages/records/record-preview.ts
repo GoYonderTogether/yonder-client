@@ -1,6 +1,6 @@
 import type { Attachment } from "@yonder/protocol";
 import type { TFunction } from "i18next";
-import { documentPreview } from "../message-preview.ts";
+import { documentPreview, sharedPlainText } from "../message-preview.ts";
 import type { PersonalRecord } from "./records-api.ts";
 
 /** Keep actual list items together instead of the report's introductory paragraph. */
@@ -23,14 +23,27 @@ export function planHighlights(text: string) {
 	return highlights;
 }
 
-export function pinPreview(r: PersonalRecord) {
-	if (!r.text || r.kind === "recording" || r.text === r.title) return {};
+/** Notes often get their first sentence as an automatic title. Show it only once. */
+export function recordPreview(r: PersonalRecord, t: TFunction) {
+	const title = recordTitle(r, t).trim();
+	const text = r.text?.trim();
+	if (!text && title === r.url) return { title: t("recall.website") };
+	if (!text && title === r.attachments[0]?.name) return { title: t("records.attachment") };
+	if (!text || r.kind === "recording" || r.kind === "photo") return { title };
 	if (r.schedule) {
-		const items = planHighlights(r.text);
-		if (items.length) return { items };
+		const items = planHighlights(text);
+		if (items.length) return { title, items };
 	}
-	const text = (r.text.startsWith(r.title) ? r.text.slice(r.title.length) : r.text).trim();
-	return { paragraph: documentPreview(text.slice(0, 1600)) };
+	const note = r.kind === "note";
+	const first = text.split("\n", 1)[0]?.trim() || "";
+	const heading = first.replace(/^#{1,6}\s+/, "");
+	if (heading === title && heading !== first) return { title, body: sharedPlainText(text.slice(first.length)) };
+	const repeated = text.startsWith(title.replace(/…$/, "")) || title.startsWith(first);
+	if (repeated && (first.length > 36 || /https?:\/\//i.test(first))) {
+		return { title: t(`recall.kind.${r.kind}`), body: note ? text : sharedPlainText(text) };
+	}
+	const body = repeated ? text.slice(first.length).trim() : text;
+	return { title: repeated ? first : title, body: note ? body : sharedPlainText(body) };
 }
 
 // voiceFiles emits 16 kHz mono PCM WAVs. Other uploaded audio keeps its file reader.
