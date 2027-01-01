@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 for (const width of [1180, 390]) {
 	test.describe(`${width}px`, () => {
@@ -7,7 +7,7 @@ for (const width of [1180, 390]) {
 		for (const kind of ["messages", "meeting"] as const) {
 			test(`${kind} keeps direct actions without public links`, async ({ page }, info) => {
 				const text = "周五试用新版录音笔记，周一收集反馈。";
-				const source = message("share-source", kind === "messages" ? text : "");
+				const source = message("share-source-01", kind === "messages" ? text : "");
 				const meeting = {
 					id: "share-meeting",
 					title: "录音笔记试用",
@@ -16,6 +16,8 @@ for (const width of [1180, 390]) {
 				};
 				if (kind === "meeting") source.meeting = meeting;
 				await isolateChat(page, { items: [source] });
+				if (kind === "meeting")
+					await recordingTask(page, { ...meeting, startedAt: Date.parse(source.createdAt), durationMs: 9000 });
 				await page.route(`**/v1/meetings/${meeting.id}`, (route) =>
 					route.fulfill({
 						json: {
@@ -44,7 +46,7 @@ for (const width of [1180, 390]) {
 					});
 				});
 				await page.goto(`/messages/${conversation.id}`);
-				const row = page.locator('[data-message-id="share-source"]');
+				const row = page.locator('[data-message-id="share-source-01"]');
 				if (kind === "messages") {
 					await row.locator(".message-bubble").click({ button: "right" });
 					await page.getByRole("menuitem", { name: "转发", exact: true }).click();
@@ -53,6 +55,10 @@ for (const width of [1180, 390]) {
 					).toBeVisible();
 				} else {
 					await row.getByRole("button").click();
+					await page
+						.locator("[data-item-recording]")
+						.getByRole("button", { name: /查看录音笔记/ })
+						.click();
 					const reader = page.getByRole("region", { name: meeting.title });
 					await reader.getByRole("radio", { name: "整理稿" }).click({ force: true });
 					await expect(reader.getByText(text)).toBeVisible();

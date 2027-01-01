@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { MeetingRecord, Message } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 /**
  * The menu on richer messages in the owner's Bot chat at `/ai`: a recording card is a button that
@@ -12,15 +12,15 @@ const menu = (page: Page) => page.getByRole("menu", { name: "消息菜单" });
 const actionGroups = (page: Page) => menu(page).locator("[data-message-menu-group]");
 const entry = (page: Page, msg: Message) => page.locator(`[data-message-id="${msg.id}"]`);
 
-const draftNote: Message = {
+const draftNote = {
 	...message("grouped-note-01", null, true),
 	meeting: { id: "mtg-preview01", title: "我的录音笔记", startedAt: 1_790_000_000_000, durationMs: 12_000 },
-};
-const botNote: Message = {
+} satisfies Message;
+const botNote = {
 	...message("grouped-note-02", null),
 	clientNonce: "meeting-task:mtg-preview02",
 	meeting: { id: "mtg-preview02", title: "Bot 整理的录音笔记", startedAt: 1_790_000_100_000, durationMs: 18_000 },
-};
+} satisfies Message;
 const botSummary: Message = {
 	...message("grouped-note-03", "录音摘要：已确认周末计划。"),
 	meeting: { id: "mtg-preview02", title: "录音摘要详情", startedAt: 1_790_000_100_000 },
@@ -82,6 +82,7 @@ test("recording cards offer a context menu and open their note on click; recordi
 		return route.fulfill({ json: meeting });
 	});
 	for (const note of [draftNote, botNote]) {
+		await recordingTask(page, note.meeting);
 		await page.goto("/ai");
 		const button = entry(page, note).getByRole("button", { name: /查看录音笔记/ });
 		await expect(button).toBeVisible();
@@ -91,6 +92,10 @@ test("recording cards offer a context menu and open their note on click; recordi
 		await page.keyboard.press("Escape");
 		await expect(menu(page)).toBeHidden();
 		await button.click();
+		await page
+			.locator("[data-item-recording]")
+			.getByRole("button", { name: /查看录音笔记/ })
+			.click();
 		await expect(page.locator("[data-recording-reader]")).toBeVisible();
 	}
 	await page.goto("/ai");
