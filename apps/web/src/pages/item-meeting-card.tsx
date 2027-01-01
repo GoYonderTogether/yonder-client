@@ -1,7 +1,7 @@
-import { Button } from "@yonder/ui-components";
+import { Button, Disclosure } from "@yonder/ui-components";
 import { useMeeting, useMeetingActions } from "@yonder/ui-data";
 import { ChevronRight } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { recordingDuration } from "../features/meetings/index.ts";
@@ -9,10 +9,13 @@ import { itemUnavailable } from "./item-access.ts";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import {
 	defaultMeetingReadingMode,
+	MeetingNotesContent,
 	MeetingReader,
 	type MeetingReadingMode,
+	meetingSummary,
 	orderedPhotos,
 } from "./item-meeting-reader.tsx";
+import { LongMessageCollapse } from "./long-message-collapse.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration, recordingNoteTimeRange } from "./meeting-message-summary.ts";
 import { MeetingOfflineMerge } from "./meeting-offline-merge.tsx";
@@ -23,13 +26,13 @@ import { taskStatement } from "./task-brief.ts";
 export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 	const { t, i18n } = useTranslation();
 	const detailsId = useId();
+	const [expanded, setExpanded] = useState(false);
 	const [params, setParams] = useSearchParams();
 	const mode = params.get("recording");
 	const reading = mode === "notes" || mode === "original" || mode === "topics";
 	const query = useMeeting(id, reading);
 	const { retry } = useMeetingActions();
-	// An item result may be an agent reply or a transcript. Only a fresh,
-	// matching recording can supply the short note and the reader links.
+	// Item results may contain the raw transcript. Only the verified recording supplies notes.
 	const denied = itemUnavailable(query.error) || itemUnavailable(query.failureReason);
 	const mismatch = query.data && query.data.id !== id;
 	const meeting = !denied && !mismatch && query.isFetchedAfterMount && query.isSuccess ? query.data : undefined;
@@ -70,17 +73,33 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 		.filter(Boolean)
 		.join(" · ");
 	const time = recordingNoteTimeRange(meeting?.startedAt, meeting?.endedAt, i18n.resolvedLanguage);
-	const summary =
-		meeting?.status === "completed" && meeting.summary?.trim() !== meeting.transcript?.trim()
-			? taskStatement(meeting.summary, topic)
-			: null;
-	const brief = taskStatement(meeting?.brief, topic) || summary;
-	const hasNotes = Boolean(meeting?.summary?.trim());
+	const summary = meeting?.status === "completed" ? meetingSummary(meeting) : "";
+	const brief = taskStatement(meeting?.brief, topic);
+	const preview = brief && brief !== summary && brief !== meeting?.transcript?.trim() ? brief : null;
+	const notes =
+		meeting && summary && summary !== topic ? (
+			<MeetingNotesContent meeting={meeting} summary={summary} onRead={read} />
+		) : null;
 	return (
 		<div data-item-recording className="flex min-w-0 flex-col gap-[var(--spacing-3)] text-[var(--color-text-primary)]">
 			{meeting ? (
 				<>
-					{brief ? <p className="text-body [overflow-wrap:anywhere]">{brief}</p> : null}
+					{preview ? (
+						<>
+							{expanded && notes ? notes : <p className="text-body [overflow-wrap:anywhere]">{preview}</p>}
+							{notes ? (
+								<Disclosure
+									label={t(expanded ? "chat.collapseMessage" : "chat.expandMessage")}
+									expanded={expanded}
+									onToggle={() => setExpanded(!expanded)}
+								/>
+							) : null}
+						</>
+					) : notes ? (
+						<LongMessageCollapse key={id} messageId={`meeting-${id}`} self={false} streaming={false}>
+							{notes}
+						</LongMessageCollapse>
+					) : null}
 					<button
 						type="button"
 						aria-label={t("meetingRecorder.openResult", { title: topic })}
@@ -89,9 +108,7 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 						className="flex min-h-[var(--control-lg)] w-full items-center gap-[var(--spacing-2)] border-y border-[var(--color-border-default)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)]"
 					>
 						<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
-							<span className="font-medium">
-								{t(hasNotes ? "meetingRecorder.archiveNotes" : "tasks.recordingDetails")}
-							</span>
+							<span className="font-medium">{t("tasks.recordingDetails")}</span>
 							{details || time ? (
 								<span
 									id={detailsId}

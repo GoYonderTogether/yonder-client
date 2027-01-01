@@ -1,16 +1,15 @@
 import { SystemNotice } from "@yonder/chat-presentation";
 import type { ItemDetail, Message } from "@yonder/protocol";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown } from "lucide-react";
+import { Disclosure } from "@yonder/ui-components";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { activityPreview } from "./bot-status/activity-item.ts";
 import { ItemCheck } from "./bot-status/item-check.tsx";
 import { itemLatestSummary, itemUpdates, useItemMarks } from "./item-updates.ts";
+import { LongMessageCollapse } from "./long-message-collapse.tsx";
 import { MessageContent } from "./message-content.tsx";
 import { TaskBubble } from "./static-message-bubble.tsx";
 import { taskStatement } from "./task-brief.ts";
-import { TaskDisclosure, TaskReport } from "./task-reading.tsx";
 
 const pageSize = 5;
 const updateState = {
@@ -41,20 +40,36 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 	};
 	const markdown = distinct(item.progressMarkdown);
 	const report = waiting || item.state === "completed" ? distinct(item.result) : null;
-	const technical = report && activityPreview(report) !== report;
+	const preview = report && activityPreview(report);
+	const technical = report && preview !== report;
+	const readable = technical ? (waiting && preview !== "…" ? preview : null) : report;
 	const summary = distinct(
 		itemLatestSummary(item, locale) ??
 			(item.state === "running" ? taskStatement(item.activity?.currentLabel, item.title) : null),
 	);
-	const question = waiting ? distinct(item.waitingReason) : null;
-	const note = markdown ? question : summary;
+	const note = waiting && markdown ? distinct(item.waitingReason) : summary;
 	const showNote =
 		note &&
 		!markdown?.includes(note) &&
-		!(report && !technical && (report.includes(note) || taskStatement(report, item.title) === note)) &&
+		!(readable && (readable.includes(note) || taskStatement(readable, item.title) === note)) &&
 		!(item.result && visible.has(item.result.trim()) && item.result.includes(note));
 	const failure = showNote && !waiting && item.failureReason && !item.latestSummary && !markdown;
 	const showReport = report && !markdown?.includes(report);
+	const execution = item.executionId ?? item.id;
+	const detailsId = useId();
+	const [detailsFor, setDetailsFor] = useState<string>();
+	const expanded = detailsFor === execution;
+	const prose = (part: "progress" | "result", body: string) => {
+		const content = <MessageContent body={body} />;
+		// Older responses may carry the only pending question at the end of the report.
+		if (waiting) return content;
+		const id = `item:${item.source}:${execution}:${part}`;
+		return (
+			<LongMessageCollapse key={id} messageId={id} self={false} streaming={false}>
+				{content}
+			</LongMessageCollapse>
+		);
+	};
 	const marks = useItemMarks(item);
 	const [open, setOpen] = useState(!markdown);
 	// Anchor the first revealed update so incoming updates don't push it out of view.
@@ -87,23 +102,24 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 			{markdown || (showNote && !failure) || showReport ? (
 				<TaskBubble>
 					<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] text-body wrap-anywhere">
-						{markdown &&
-							(waiting ? (
-								<MessageContent body={markdown} />
-							) : (
-								<TaskReport key={`progress:${item.id}`} body={markdown} progress />
-							))}
-						{showNote && !failure && <MessageContent body={waiting ? note : activityPreview(note)} />}
-						{showReport &&
-							(technical ? (
-								<TaskDisclosure label={t("tasks.detailedResult")}>
-									<MessageContent body={report} />
-								</TaskDisclosure>
-							) : waiting ? (
-								<MessageContent body={report} />
-							) : (
-								<TaskReport key={item.id} body={report} />
-							))}
+						{showNote && !failure && <MessageContent body={activityPreview(note)} />}
+						{markdown && prose("progress", markdown)}
+						{showReport && readable && prose("result", readable)}
+						{showReport && technical && (
+							<div className="min-w-0 border-t border-[var(--color-border-default)]">
+								<Disclosure
+									label={t("tasks.detailedResult")}
+									expanded={expanded}
+									controls={detailsId}
+									onToggle={() => setDetailsFor(expanded ? undefined : execution)}
+								/>
+								{expanded && (
+									<div id={detailsId}>
+										<MessageContent body={report} />
+									</div>
+								)}
+							</div>
+						)}
 					</div>
 				</TaskBubble>
 			) : null}
@@ -128,20 +144,7 @@ export function TaskProgress({ item, messages = [] }: { item: ItemDetail; messag
 			{header}
 			<TaskBubble>
 				<section className="min-w-0">
-					<button
-						type="button"
-						aria-expanded={open}
-						aria-controls={listId}
-						className="group flex min-h-[var(--hit-target)] w-full items-center gap-[var(--spacing-2)] text-body font-medium"
-						onClick={() => setOpen(!open)}
-					>
-						{label}
-						<ChevronDown
-							size={ICON_SIZE.sm}
-							aria-hidden
-							className={open ? "text-[var(--color-text-tertiary)]" : "-rotate-90 text-[var(--color-text-secondary)]"}
-						/>
-					</button>
+					<Disclosure label={label} expanded={open} controls={listId} onToggle={() => setOpen(!open)} />
 					<ol id={listId} ref={list} aria-label={label} hidden={!open} className="mt-[var(--spacing-3)] list-none p-0">
 						<li className={line}>
 							<div className="flex size-8 shrink-0 items-center justify-center">

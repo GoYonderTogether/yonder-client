@@ -3,6 +3,7 @@ import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { copyText } from "../lib/clipboard.ts";
+import { LongMessageCollapse } from "./long-message-collapse.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageFullscreenReader } from "./message-fullscreen-reader.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
@@ -23,11 +24,13 @@ export function TaskBubble({
 // Task introductions and external transcripts have no server message id or mutation permissions.
 export function StaticMessageBubble({
 	self,
+	header,
 	children,
 	scope,
 	id,
 }: {
 	self: boolean;
+	header?: ReactNode;
 	children: ReactNode;
 	scope?: string | undefined;
 	id?: string;
@@ -65,6 +68,24 @@ export function StaticMessageBubble({
 			});
 		setMenu({ ...point, items, onQuote });
 	}, setReaderOrigin);
+	// Keep prompts visible above the report. Cards and file controls have no text id.
+	const content = (inline: boolean) => {
+		const body =
+			inline && id && children ? (
+				<LongMessageCollapse key={id} messageId={id} self={self} streaming={false}>
+					{children}
+				</LongMessageCollapse>
+			) : (
+				children
+			);
+		if (!header) return body;
+		return (
+			<section className="flex min-w-0 flex-col gap-[var(--spacing-2)] [overflow-wrap:anywhere]">
+				{header}
+				{body}
+			</section>
+		);
+	};
 	return (
 		<div
 			data-long-press={pressed || undefined}
@@ -73,7 +94,7 @@ export function StaticMessageBubble({
 			{...handlers}
 		>
 			<MessageBubble as="div" self={self} menu>
-				{children}
+				{content(true)}
 			</MessageBubble>
 			{menu && <MessageMenu target={menu} onClose={() => setMenu(null)} />}
 			<MessageFullscreenReader
@@ -82,7 +103,7 @@ export function StaticMessageBubble({
 				label={t("chat.messageReaderTitle")}
 				onClose={() => setReaderOrigin(null)}
 			>
-				{children}
+				{content(false)}
 			</MessageFullscreenReader>
 		</div>
 	);

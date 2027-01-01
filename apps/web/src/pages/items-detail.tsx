@@ -146,12 +146,17 @@ export function ItemDetailPage({
 					<ItemIntake item={item} watch={watch} waiting={working} hasResult={Boolean(handIn || decision)} />
 				) : null}
 				{handIn || decision ? (
-					<TaskBubble scope={conversation?.id} id={`${item.id}-hand-in`}>
-						<section className="flex min-w-0 flex-col gap-[var(--spacing-2)] [overflow-wrap:anywhere]">
-							<h2 className="font-medium">{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}</h2>
-							{decision ? <MessageContent body={decision} /> : null}
-							{handIn && handIn !== decision ? <MessageContent body={handIn} /> : null}
-						</section>
+					<TaskBubble
+						scope={conversation?.id}
+						id={`${item.id}-hand-in`}
+						header={
+							<>
+								<h2 className="font-medium">{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}</h2>
+								{decision ? <MessageContent body={decision} /> : null}
+							</>
+						}
+					>
+						{handIn && handIn !== decision ? <MessageContent body={handIn} /> : null}
 					</TaskBubble>
 				) : null}
 				{hasSeed && !(item.source === "meeting" && itemUnavailable(session.error)) ? (

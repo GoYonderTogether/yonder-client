@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryStorage, type Storage } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { ConversationExpansions, collapsedMaxHeight, LongMessageCollapse } from "./long-message-collapse.tsx";
 import { revealMessageExcerpt } from "./message-jump-target.ts";
+import { StaticMessageBubble, TaskBubble } from "./static-message-bubble.tsx";
 
 const originalInnerHeight = window.innerHeight;
 const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
@@ -101,6 +102,47 @@ describe("LongMessageCollapse", () => {
 
 		fireEvent.click(collapseBtn);
 		expect(bodyEl?.getAttribute("data-long-message-collapsed")).toBe("true");
+	});
+
+	test("folds a task hand-in and local history without hiding a prompt, file or full-screen text", () => {
+		mockViewportAndScrollHeight(800, 900);
+		const body = "本次汇总".repeat(200);
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<TaskBubble id="task-hand-in" header={<h2>确认月份</h2>}>
+					<p className="message-content">{body}</p>
+				</TaskBubble>
+				<TaskBubble>
+					<button type="button">打开原件</button>
+				</TaskBubble>
+				<StaticMessageBubble self id="local" scope="task">
+					<p>本地消息</p>
+				</StaticMessageBubble>
+			</I18nextProvider>,
+		);
+		expect(screen.getByText("确认月份").closest(".long-message-body")).toBeNull();
+		expect(screen.getByText("打开原件").closest(".long-message-body")).toBeNull();
+		expect(screen.getByText("本地消息").closest("[data-long-message-collapsed]")).toHaveStyle({ maxHeight: "224px" });
+		const report = screen.getByText(body);
+		expect(report.closest("[data-long-message-collapsed]")).toHaveStyle({ maxHeight: "400px" });
+		const chat = within(screen.getByText("确认月份").parentElement as HTMLElement);
+		fireEvent.click(chat.getByRole("button", { name: "展开全文" }));
+		expect(report.closest("[data-long-message-collapsed]")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "收起" }));
+		const tap = { pointerType: "touch", button: 0, isPrimary: true, pointerId: 1 };
+		for (let i = 0; i < 2; i++) {
+			fireEvent.pointerDown(report, tap);
+			fireEvent.pointerUp(report, tap);
+		}
+		const reader = screen.getByRole("dialog");
+		expect(reader).toHaveTextContent(body);
+		expect(reader.querySelector(".long-message-body")).toBeNull();
+	});
+
+	test("keeps a nested progress report expanded in the full-screen reader", () => {
+		mockViewportAndScrollHeight(800, 900);
+		render(<div data-message-fullscreen="mobile">{bubble()}</div>);
+		expect(screen.queryByRole("button")).toBeNull();
 	});
 
 	test("reserves space while streaming and remembers one ID once when a long reply finishes", () => {

@@ -263,7 +263,7 @@ function TranscriptParagraphs({
 export type MeetingReadingMode = "notes" | "topics" | "original";
 
 export function defaultMeetingReadingMode(meeting: MeetingRecord): MeetingReadingMode {
-	return meeting.summary?.trim() ? "notes" : meeting.liveSummary ? "topics" : "original";
+	return meetingSummary(meeting) ? "notes" : meeting.liveSummary ? "topics" : "original";
 }
 
 interface MeetingReadingProps {
@@ -355,9 +355,32 @@ export function MeetingReader({
 	);
 }
 
-function cleanMeetingSummary(raw: string | null | undefined): string {
-	// Never strip leading lines heuristically; preserve original summary text verbatim.
-	return raw?.trim() ?? "";
+export function meetingSummary(meeting: MeetingRecord) {
+	const text = meeting.summary?.trim() ?? "";
+	return text === meeting.transcript?.trim() ? "" : text;
+}
+
+export function MeetingNotesContent({
+	meeting,
+	summary,
+	entries,
+	onRead,
+}: Pick<MeetingReadingProps, "meeting" | "onRead"> & { summary: string; entries?: Entry[] }) {
+	const { t } = useTranslation();
+	// A chat without citations needn't parse the recording's transcript.
+	let sources = entries;
+	return (
+		<MessageContent
+			body={summary}
+			sourceAction={(id) => {
+				sources ??= recordingEntries(meeting);
+				return sources.some((entry) => entryId(entry) === id) ? () => onRead("original", id) : undefined;
+			}}
+			renderCodeBlock={(lang, text) =>
+				lang === "svg" ? renderMeetingArchiveSvg(text, t("meetingRecorder.archiveDiagram")) : null
+			}
+		/>
+	);
 }
 
 type PipelineStage = {
@@ -464,7 +487,7 @@ export function MeetingReading({
 		[meeting.segments],
 	);
 	const photos = orderedPhotos(meeting.photos);
-	const summary = cleanMeetingSummary(meeting.summary);
+	const summary = meetingSummary(meeting);
 	const pipeline = recordingPipelineStage(meeting, Boolean(summary));
 	const requestedStartMs = anchorRequest?.startMs;
 	const requestedVersion = anchorRequest?.version;
@@ -795,15 +818,7 @@ export function MeetingReading({
 				) : shown === "notes" && summary ? (
 					<div className="recording-report">
 						<CopyMarkdown text={meeting.summary ?? summary} />
-						<MessageContent
-							body={summary}
-							sourceAction={(id) =>
-								entries.some((entry) => entryId(entry) === id) ? () => onRead("original", id) : undefined
-							}
-							renderCodeBlock={(lang, text) =>
-								lang === "svg" ? renderMeetingArchiveSvg(text, t("meetingRecorder.archiveDiagram")) : null
-							}
-						/>
+						<MeetingNotesContent meeting={meeting} summary={summary} entries={entries} onRead={onRead} />
 					</div>
 				) : (
 					<>

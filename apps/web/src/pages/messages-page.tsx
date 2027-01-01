@@ -197,7 +197,8 @@ export function ConversationPage({
 			? loadEarlier
 			: undefined,
 		person?.id,
-		Boolean(item?.intro),
+		// A report starts at the top until there are chat messages to follow.
+		false,
 		undefined,
 		selection.active,
 		support,

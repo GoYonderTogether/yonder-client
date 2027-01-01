@@ -123,7 +123,21 @@ export function FocusedMessages({
 				paddingBottom: "calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px))",
 			}}
 		>
-			{item && <TaskChatHeader item={item} action={actionMenu} />}
+			{item && (
+				<TaskChatHeader
+					item={item}
+					action={
+						<>
+							{!focus.anchor && !conversation.closedReason && (
+								<Button className="shrink-0" variant="link" size="sm" onClick={() => change()}>
+									{t("tasks.returnToChat")}
+								</Button>
+							)}
+							{actionMenu}
+						</>
+					}
+				/>
+			)}
 			<div
 				data-focus-space
 				{...(!fromActivity && backdrop)}
@@ -190,11 +204,6 @@ export function FocusedMessages({
 									{t("tasks.noRelatedMessages")}
 								</p>
 							)}
-						{!focus.anchor && !conversation.closedReason && (
-							<Button className="self-center" variant="link" onClick={() => change()}>
-								{t("tasks.returnToChat")}
-							</Button>
-						)}
 						<div ref={bottom} className="-mt-[var(--spacing-4)] h-px shrink-0" />
 					</div>
 				)}

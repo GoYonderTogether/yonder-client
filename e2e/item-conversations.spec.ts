@@ -674,6 +674,66 @@ for (const layout of ["desktop", "mobile"] as const) {
 			});
 		});
 
+		test("long recording notes without a brief are readable and expandable inside the assistant bubble", async ({
+			page,
+		}, info) => {
+			await isolateItems(page, false, true, true);
+			const evidence = "动效由小何负责。";
+			const summary = [
+				"## 本周决定",
+				"周四先交付登录页。[谁负责动效](#batch-2) [未收录](#batch-99)",
+				...Array.from(
+					{ length: 16 },
+					(_, index) => `第 ${index + 1} 项验收，核对登录成功、加载、失败三种状态和弱网切换。`,
+				),
+				'```svg\n<svg viewBox="0 0 100 20"><rect width="80" height="12" fill="#888" /></svg>\n```',
+				"等待回归结果后确定正式上线时间。",
+			].join("\n\n");
+			await page.route(`**/v1/meetings/${meetingId}`, (route) =>
+				route.fulfill({
+					json: {
+						...recording,
+						summary,
+						batches: [
+							{ index: 1, firstSegment: 2, lastSegment: 3, state: "completed", text: evidence, errorCode: null },
+						],
+					},
+				}),
+			);
+			await page.goto("/ai");
+			await openRecordingChat(page);
+			const card = page.locator('[data-message-sender="other"] .message-bubble [data-item-recording]');
+			await expect(card.getByRole("heading", { name: "本周决定" })).toBeInViewport();
+			await expect(card.locator("[data-long-message-collapsed]")).toHaveCount(1);
+			await expect(card.getByText(evidence)).toHaveCount(0);
+			await expect(card.getByRole("button", { name: "未收录" })).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath("inline-report.png"), animations: "disabled", scale: "css" });
+			const toggle = card.locator("[data-long-message-control] button");
+			await toggle.click();
+			await expect(toggle).toHaveAttribute("aria-expanded", "true");
+			await expect(card.getByRole("img", { name: "整理稿图表" })).toBeVisible();
+			await card.getByText("等待回归结果后确定正式上线时间。").scrollIntoViewIfNeeded();
+			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
+			await toggle.click();
+			await expect(toggle).toHaveAttribute("aria-expanded", "false");
+			await card.getByRole("button", { name: "谁负责动效" }).click();
+			const source = page.locator('[data-recording-reader] [data-recording-source="batch-2"]');
+			await expect(source).toBeFocused();
+			await expect(source).toContainText(evidence);
+			await closeMeetingPane(page);
+			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
+			await expect(card.getByRole("heading", { name: "本周决定" })).toBeVisible();
+			await toggle.click();
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
+			await input.fill(followUp);
+			await input.press("Enter");
+			const latest = page.getByRole("log").getByText(followUpReply, { exact: true });
+			await expect(latest).toBeInViewport();
+			await page.reload();
+			await expect(card.getByRole("heading", { name: "本周决定" })).toBeAttached();
+			await expect(latest).toBeInViewport();
+		});
+
 		test("archived notes show private ordered media and stable batch citations after backfill", async ({
 			page,
 		}, info) => {
@@ -714,6 +774,14 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(reader).toHaveCount(0);
 			const card = page.locator("[data-item-recording]");
 			await expect(card).toContainText("登录页先交付");
+			await card.getByRole("button", { name: "展开全文" }).click();
+			await expect(card.getByRole("heading", { name: "决定" })).toBeVisible();
+			await expect(card.getByText("登录页先交付", { exact: true })).toHaveCount(0);
+			await expect(card.getByRole("button", { name: "正式上线日期" })).toHaveCount(0);
+			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
+			await card.getByRole("button", { name: "收起" }).click();
+			await expect(card.getByText("登录页先交付", { exact: true })).toBeVisible();
+			expect(externalRequests).toEqual([]);
 			await expect(page.getByRole("heading", { name: recording.title, exact: true })).toBeVisible();
 			await expect(card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` })).toBeVisible();
 			await expect(card.getByText(recording.title, { exact: true })).toHaveCount(0);

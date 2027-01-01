@@ -44,6 +44,7 @@ for (const [layout, viewport] of Object.entries({
 			await page.goto(`/ai?focus=${item.id}`);
 			const focus = page.locator("[data-item-focus]");
 			await expect(focus.getByText("补上周五的记录。")).toBeVisible();
+			await expect(focus.getByRole("button", { name: "返回聊天" })).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("focus.png") });
 			await expect(focus.getByText(question)).toHaveCount(1);
 			await expect(focus.getByText("等你确认")).toHaveCount(1);
@@ -51,6 +52,52 @@ for (const [layout, viewport] of Object.entries({
 			await expect(other).toHaveCount(0);
 			await focus.getByRole("button", { name: "展开另 1 条消息" }).click();
 			await expect(other).toContainText("明天晴天。");
+		});
+		test("a long result expands in the chat without hiding its conclusion or cutting Markdown", async ({
+			page,
+		}, info) => {
+			const conclusion = "这周记录了十六种鸟。";
+			const ending = "最后一项已通过交叉复核。";
+			const report: ItemDetail = {
+				...item,
+				state: "completed",
+				latestSummary: conclusion,
+				result: [
+					"## 本周观察",
+					...Array.from({ length: 24 }, (_, i) => `第 ${i + 1} 条记录已核对，地点为湿地公园。`),
+					`**${ending}**`,
+				].join("\n\n"),
+				relatedMessages: [],
+			};
+			await isolateChat(page);
+			await page.route(`**/v1/items/${item.id}`, (r) => r.fulfill({ json: report }));
+			await page.goto(`/ai?activity=items&focus=${item.id}`);
+			const focus = page.locator("[data-item-focus]");
+			const bubble = focus.locator(".message-bubble").filter({ hasText: conclusion });
+			const body = bubble.locator(".long-message-body");
+			await expect(bubble.getByText(conclusion)).toBeInViewport();
+			await expect(bubble.getByText("结果预览")).toHaveCount(0);
+			await expect(body).toHaveAttribute("data-long-message-collapsed", "true");
+			const end = body.locator("strong").filter({ hasText: ending });
+			await expect(end).not.toBeInViewport();
+			await expect(body).toContainText(ending);
+			const back = focus.getByRole("button", { name: "返回聊天" });
+			const composer = page.locator("textarea.composer-text");
+			await expect(composer).not.toBeEditable();
+			await expect(back).toBeInViewport({ ratio: 1 });
+			await page.screenshot({ path: info.outputPath("folded.png") });
+			await bubble.getByRole("button", { name: "展开全文", expanded: false }).click();
+			await expect(body).not.toHaveAttribute("data-long-message-collapsed");
+			await expect(back).toBeInViewport({ ratio: 1 });
+			await end.scrollIntoViewIfNeeded();
+			await expect(end).toBeInViewport();
+			await expect(back).toBeInViewport({ ratio: 1 });
+			await page.screenshot({ path: info.outputPath("expanded.png") });
+			await bubble.getByRole("button", { name: "收起", expanded: true }).click();
+			await expect(body).toHaveAttribute("data-long-message-collapsed", "true");
+			await back.click();
+			await expect(page).toHaveURL("/ai");
+			await expect(composer).toBeEditable();
 		});
 		test("pending work stays readable after a follow-up without a Bot reply", async ({ page }, info) => {
 			await isolateChat(page, { items: [ask, reply, message("msg-03", "明天晴天。"), followUp] });

@@ -105,7 +105,7 @@ export function LongMessageCollapse({
 
 	useLayoutEffect(() => {
 		const el = bodyRef.current;
-		if (!el || (streaming && (!messages || self))) {
+		if (!el || el.closest("[data-message-fullscreen]") || (streaming && (!messages || self))) {
 			setOverflows(false);
 			return;
 		}

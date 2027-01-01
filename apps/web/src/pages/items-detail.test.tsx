@@ -649,6 +649,7 @@ const record = {
 	transcript: "Private raw transcript.",
 	audioRetained: false,
 	segments: [],
+	batches: [],
 	photos: [],
 };
 function showMeeting() {
@@ -671,6 +672,13 @@ test("a verified recording shows its short note once without the raw item result
 	expect(screen.queryByText(record.summary)).toBeNull();
 	expect(screen.getAllByText(record.title)).toHaveLength(1);
 	expect(screen.queryByRole("button", { name: /play/i })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+	expect(screen.getByText(record.summary)).toBeVisible();
+	expect(screen.queryByText(record.brief)).toBeNull();
+	expect(screen.queryByRole("dialog")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Show less" }));
+	expect(screen.getByText(record.brief)).toBeVisible();
+	expect(screen.queryByText(record.summary)).toBeNull();
 	state.meeting.mockReturnValue({ ...query, data: { ...record, brief: null } });
 	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
 	expect(screen.getByText(record.summary)).toBeVisible();
@@ -679,14 +687,43 @@ test("a verified recording shows its short note once without the raw item result
 	expect(screen.queryByText(record.transcript)).toBeNull();
 });
 
+test("the chat shows a complete verified report without a brief and never promotes an unfinished or raw transcript", () => {
+	const summary =
+		"## Launch decision\n\nThe team will ship the revised login screen on Friday after testing the offline flow and low-memory devices.";
+	const data = { ...record, brief: null, summary };
+	const query = { data, isFetchedAfterMount: true, isSuccess: true, fetchStatus: "idle" };
+	state.meeting.mockReturnValue(query);
+	const view = showMeeting();
+	expect(screen.getByRole("heading", { name: "Launch decision" })).toBeVisible();
+	expect(screen.getByText(/low-memory devices/)).toBeVisible();
+	expect(screen.queryByText(record.transcript)).toBeNull();
+	for (const change of [
+		{ status: "summarizing" },
+		{ summary: `  ${record.transcript}\n`, brief: record.transcript },
+		{ id: "different" },
+	]) {
+		state.meeting.mockReturnValue({ ...query, data: { ...data, ...change } });
+		view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+		expect(screen.queryByText(/low-memory devices/)).toBeNull();
+		expect(screen.queryByText(record.transcript)).toBeNull();
+	}
+	state.meeting.mockReturnValue({ ...query, data: { ...record, brief: record.summary } });
+	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
+	expect(screen.getAllByText(record.summary)).toHaveLength(1);
+	expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+});
+
 test.each([401, 403, 404])("a recording access error %s hides previously visible notes and links", (status) => {
 	const query = { data: record, isFetchedAfterMount: true, isSuccess: true, fetchStatus: "idle" };
 	state.meeting.mockReturnValue(query);
 	const view = showMeeting();
+	fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+	expect(screen.getByText(record.summary)).toBeVisible();
 	const error = new ApiError({ status, code: "forbidden", message: "denied" });
 	state.meeting.mockReturnValue({ ...query, error, isError: true, isSuccess: false });
 	view.rerender(<MemoryRouter>{page()}</MemoryRouter>);
 	expect(screen.queryByText(record.brief)).toBeNull();
+	expect(screen.queryByText(record.summary)).toBeNull();
 	expect(screen.queryByText(record.transcript)).toBeNull();
 	expect(screen.queryByRole("button", { name: /Open recording notes/ })).toBeNull();
 	expect(screen.getByRole("alert")).toBeVisible();

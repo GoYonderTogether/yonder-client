@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ItemDetail } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { focusInChat } from "./item-focus.ts";
 import { TaskChatHeader } from "./task-detail.tsx";
 import { TaskProgress } from "./task-progress.tsx";
@@ -25,6 +25,7 @@ const task: ItemDetail = {
 	cancellable: false,
 };
 const i18n = createI18n("zh-CN");
+afterEach(() => vi.restoreAllMocks());
 function view(overrides: Partial<ItemDetail> = {}) {
 	return (
 		<I18nextProvider i18n={i18n}>
@@ -101,41 +102,70 @@ test("short outcomes stay visible once and ordinary conversations and meetings a
 });
 
 test.each(["subtask", "schedule_run"] as const)(
-	"%s shows the opening of a long report without execution history",
+	"%s folds the rendered chat message without truncating Markdown or exposing execution history",
 	(source) => {
+		vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
 		const opening = "首批记录仅覆盖湿地。";
 		const ending = "第二天新增一项观察。";
-		const result = ["## 观察记录", opening, "林间记录仍需复核。".repeat(44), ending].join("\n\n");
+		const result = ["## 观察记录", opening, "林间记录仍需复核。".repeat(44), `**${ending}**`].join("\n\n");
 		const steps = [{ kind: "internal", at: task.startedAt, detail: { label: "查询清单", arguments: "private" } }];
-		const { rerender } = render(view({ source, result, steps }));
-		expect(screen.getByText("结果预览")).toBeVisible();
+		const { rerender } = render(view({ source, result, steps, latestSummary: "已完成复核。" }));
+		expect(screen.queryByText("结果预览")).toBeNull();
+		expect(screen.getByText("已完成复核。").closest(".long-message-body")).toBeNull();
 		expect(screen.getByText(opening).closest("p")).toBeTruthy();
-		expect(screen.getByText(/^林间/).textContent).toMatch(/复核。$/u);
-		expect(screen.queryByText(/第二天|查询清单|private/)).toBeNull();
+		const body = screen.getByText(opening).closest(".long-message-body");
+		expect(body).toHaveAttribute("data-long-message-collapsed", "true");
+		expect(screen.getByText(ending).tagName).toBe("STRONG");
+		expect(body).toContainElement(screen.getByText(ending));
+		expect(screen.queryByText(/查询清单|private/)).toBeNull();
 		const expand = screen.getByRole("button", { name: "展开全文", expanded: false });
 		expect(screen.queryByText("执行记录")).toBeNull();
 		fireEvent.click(expand);
+		expect(body).not.toHaveAttribute("data-long-message-collapsed");
 		expect(screen.getByText(ending)).toBeVisible();
 		expect(screen.getAllByText(opening)).toHaveLength(1);
 		expect(screen.queryByText("查询清单")).toBeNull();
 		expect(screen.queryByText(/private/)).toBeNull();
-		fireEvent.click(screen.getByRole("button", { name: "收起全文" }));
-		expect(screen.queryByText(ending)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "收起", expanded: true }));
+		expect(body).toHaveAttribute("data-long-message-collapsed", "true");
 		fireEvent.click(expand);
 		rerender(view({ id: "new", source, result, steps }));
-		expect(screen.queryByText(/第二天|查询清单/)).toBeNull();
+		expect(screen.getByRole("button", { name: "展开全文", expanded: false })).toBeVisible();
 	},
 );
 
-test("a long single paragraph stays bounded and a pending decision wins over the report", () => {
+test("short rendered messages keep all characters and a pending question never folds", () => {
+	const height = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(180);
 	const result = `${"🦢".repeat(500)}文末`;
 	const { rerender } = render(view({ result }));
-	expect(screen.getByText(/^🦢/u).textContent).toBe("🦢".repeat(168));
-	expect(screen.queryByText(/文末/)).toBeNull();
-	rerender(view({ result, state: "waiting_user", waitingReason: "需要继续吗？" }));
+	expect(screen.getByText(/^🦢/u).textContent).toBe(result);
+	expect(screen.queryByRole("button", { name: "展开全文" })).toBeNull();
+	height.mockReturnValue(1300);
+	rerender(view({ result, state: "waiting_user", progressMarkdown: "请复核。", waitingReason: "需要继续吗？" }));
 	expect(screen.getByText("需要继续吗？")).toBeVisible();
 	expect(screen.getByText(/文末/)).toBeVisible();
-	expect(screen.queryByRole("button", { name: "详细结果" })).toBeNull();
+	expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("a long progress note and a long result expand independently", () => {
+	vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(1200);
+	render(view({ progressMarkdown: "正在整理。", result: "已整理完成。" }));
+	const [progress, result] = screen.getAllByRole("button", { name: "展开全文" });
+	if (!progress || !result) throw new Error("Expected both message controls");
+	fireEvent.click(progress);
+	expect(progress).toHaveAttribute("aria-expanded", "true");
+	expect(result).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the question stays visible while technical evidence requires explicit disclosure", () => {
+	const result = "查看 /Users/test/notes.md\n\n要保留吗？";
+	render(view({ state: "waiting_user", result, waitingReason: "要保留吗？" }));
+	expect(screen.getAllByText("要保留吗？")).toHaveLength(1);
+	expect(screen.queryByText(/Users/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "详细结果", expanded: false }));
+	expect(screen.getByText(/Users/)).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "详细结果", expanded: true }));
+	expect(screen.queryByText(/Users/)).toBeNull();
 });
 
 test.each([
