@@ -1,5 +1,5 @@
 import type { ScheduleRun } from "@yonder/protocol";
-import { IconButton, ListGroup, ListRow, Menu, TaskIcon } from "@yonder/ui-components";
+import { Button, IconButton, ListGroup, ListRow, Menu, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedule, useScheduleActions, useWatches } from "@yonder/ui-data";
 import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis, Pin, PinOff } from "lucide-react";
@@ -79,38 +79,62 @@ export function SchedulePanel({
 			? t(actions.remove.error.messageKey)
 			: t("tasks.actionFailed")
 		: null;
+	const latest = schedule.recentRuns[0];
+	const latestAt = schedule.lastRunAt && Date.parse(schedule.lastRunAt);
+	const matchesLatest =
+		latest &&
+		latest.result === schedule.lastResult &&
+		[latest.scheduledFor, latest.startedAt].some((at) => at && Date.parse(at) === latestAt);
+	const latestItemId = matchesLatest && latest.itemId;
+	const latestLabel = [t("tasks.latestRun"), schedule.lastResult && resultWord(schedule.lastResult, t, schedule.action)]
+		.filter(Boolean)
+		.join(" · ");
+	const openItem = (itemId: string) =>
+		navigate(`/tasks/${encodeURIComponent(itemId)}`, {
+			state: {
+				focusOrigin: { key: location.key, conversationId: schedule.conversationId, itemId, avatar: false },
+			},
+		});
 	const rows = (runs: ScheduleRun[]) =>
 		runs.map((run) => {
-			const path = run.outputMessageId
-				? `/messages/${encodeURIComponent(schedule.conversationId)}`
-				: run.itemId
-					? `/tasks/${encodeURIComponent(run.itemId)}`
-					: undefined;
+			const { itemId, outputMessageId } = run;
+			const result = run.result && resultWord(run.result, t, schedule.action);
+			const both = itemId && outputMessageId;
+			const openMessage = () => {
+				if (!outputMessageId) return;
+				const path = `/messages/${encodeURIComponent(schedule.conversationId)}`;
+				if (location.pathname !== path) return navigate(path, { state: { statusMessageId: outputMessageId } });
+				window.dispatchEvent(
+					new CustomEvent("yonder:message-jump", {
+						detail: { conversationId: schedule.conversationId, messageId: outputMessageId },
+					}),
+				);
+				side.close();
+			};
 			return (
 				<ListRow
 					key={run.id}
+					wrapTitle
 					title={formatInstant(schedule.timezone, run.scheduledFor, locale)}
 					subtitle={[
-						run.id === schedule.recentRuns[0]?.id ? t("tasks.latestRun") : null,
+						matchesLatest && !latestItemId && run.id === latest.id ? t("tasks.latestRun") : null,
+						both ? result : null,
 						run.reason ? itemFailure(run.reason, locale).text : null,
-						run.outputMessageId ? t("tasks.outputSource") : run.itemId ? t("tasks.runSource") : null,
+						itemId ? t("tasks.runSource") : outputMessageId ? t("tasks.outputSource") : null,
 					]
 						.filter(Boolean)
 						.join(" · ")}
-					trailing={run.result ? resultWord(run.result, t, schedule.action) : undefined}
-					chevron={Boolean(path)}
-					disabled={!path}
-					onClick={() => {
-						if (!path) return;
-						if (run.outputMessageId && location.pathname === path) {
-							window.dispatchEvent(
-								new CustomEvent("yonder:message-jump", {
-									detail: { conversationId: schedule.conversationId, messageId: run.outputMessageId },
-								}),
-							);
-							side.close();
-						} else void navigate(path, { state: { statusMessageId: run.outputMessageId } });
-					}}
+					trailing={both ? null : result}
+					endAction={
+						both ? (
+							<Button size="sm" variant="link" onClick={openMessage}>
+								{t("tasks.outputSource")}
+							</Button>
+						) : null
+					}
+					chevron={Boolean(itemId || outputMessageId)}
+					disabled={!itemId && !outputMessageId}
+					onClick={itemId ? () => openItem(itemId) : openMessage}
 				/>
 			);
 		});
@@ -191,13 +215,18 @@ export function SchedulePanel({
 					{blocked ? (
 						<p className="text-caption text-[var(--color-danger)]">{itemFailure(blocked, locale).text}</p>
 					) : null}
-					{schedule.lastResult ? (
+					{latestItemId ? (
+						<ListGroup appearance="plain">
+							<ListRow
+								title={latestLabel}
+								subtitle={formatInstant(schedule.timezone, latest.scheduledFor, locale)}
+								chevron
+								onClick={() => openItem(latestItemId)}
+							/>
+						</ListGroup>
+					) : schedule.lastResult ? (
 						<p className="text-body">
-							{[
-								t("tasks.latestRun"),
-								resultWord(schedule.lastResult, t, schedule.action),
-								schedule.lastRunAt ? formatInstant(schedule.timezone, schedule.lastRunAt, locale) : null,
-							]
+							{[latestLabel, schedule.lastRunAt ? formatInstant(schedule.timezone, schedule.lastRunAt, locale) : null]
 								.filter(Boolean)
 								.join(" · ")}
 						</p>

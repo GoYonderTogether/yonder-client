@@ -4,7 +4,7 @@ import { ApiError } from "@yonder/api-client";
 import type { Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
@@ -77,12 +77,23 @@ const plan: Schedule = {
 	goalId: null,
 };
 
-function show() {
+function Destination() {
+	const { pathname, state } = useLocation();
+	return (
+		<output>
+			{pathname}
+			{state?.statusMessageId && `#${state.statusMessageId}`}
+		</output>
+	);
+}
+
+function show(path = "/") {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<AskMainBotProvider value={state.ask}>
-				<MemoryRouter>
+				<MemoryRouter initialEntries={[path]}>
 					<SchedulePanel scheduleId={plan.id} />
+					<Destination />
 				</MemoryRouter>
 			</AskMainBotProvider>
 		</I18nextProvider>,
@@ -96,6 +107,60 @@ beforeEach(() => {
 	state.pinned = false;
 	state.change.mockClear();
 	for (const fn of [state.remove, state.close, state.ask]) fn.mockClear();
+});
+
+const latest = {
+	id: "run_1",
+	scheduledFor: "2026-11-23T09:00:00+08:00",
+	startedAt: "2026-11-23T01:00:01.000Z",
+	result: "reported",
+	reason: null,
+	itemId: "this/week",
+	outputMessageId: "source",
+} as const;
+
+test("the latest result opens the task directly and leaves the source message in run history", () => {
+	state.schedules = [{ ...plan, recentRuns: [latest] }];
+	show();
+	expect(screen.getByRole("button", { name: /View message/ })).not.toBeVisible();
+	const result = screen.getByRole("button", { name: /Latest · Reported/ });
+	expect(result).toBeVisible();
+	fireEvent.click(result);
+	expect(screen.getByRole("status")).toHaveTextContent("/tasks/this%2Fweek");
+	fireEvent.click(screen.getByText("Schedule details"));
+	expect(screen.getAllByText(/Latest/)).toHaveLength(1);
+	const original = screen.getByRole("button", { name: /View message/ });
+	expect(original).toBeVisible();
+	fireEvent.click(original);
+	expect(screen.getByRole("status")).toHaveTextContent("/messages/cnv#source");
+	fireEvent.click(screen.getByRole("button", { name: /View task/ }));
+	expect(screen.getByRole("status")).toHaveTextContent("/tasks/this%2Fweek");
+});
+
+test("an older execution cannot stand in for a newer outcome, but remains accessible in history", () => {
+	const { outputMessageId: _, ...run } = latest;
+	state.schedules = [{ ...plan, lastRunAt: "2026-11-24T01:00:00Z", recentRuns: [run] }];
+	show();
+	expect(screen.getByRole("button", { name: /View task/ })).not.toBeVisible();
+	fireEvent.click(screen.getByText("Schedule details"));
+	expect(screen.getAllByText(/Latest/)).toHaveLength(1);
+	fireEvent.click(screen.getByRole("button", { name: /View task/ }));
+	expect(screen.getByRole("status")).toHaveTextContent("/tasks/this%2Fweek");
+});
+
+test("a message-only run jumps to the original in the open chat, without creating an item", () => {
+	const { itemId: _, ...run } = latest;
+	state.schedules = [{ ...plan, recentRuns: [run] }];
+	const jump = vi.fn();
+	window.addEventListener("yonder:message-jump", jump, { once: true });
+	show("/messages/cnv");
+	fireEvent.click(screen.getByText("Schedule details"));
+	expect(screen.queryByRole("button", { name: /View task/ })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /View message/ }));
+	expect(jump).toHaveBeenCalledWith(
+		expect.objectContaining({ detail: { conversationId: "cnv", messageId: "source" } }),
+	);
+	expect(state.close).toHaveBeenCalledOnce();
 });
 
 test.each([undefined, false, true])(
