@@ -124,6 +124,7 @@ pub(super) fn start(
         Ok::<Session, String>(Session {
             scope: scope.clone(),
             engine: selected.profile.engine,
+            selection_token: selected.token.clone(),
             upstream,
             daemon: daemon.clone(),
             owned_tabs: HashSet::from([initial_tab.id]),

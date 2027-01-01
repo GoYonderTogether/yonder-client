@@ -161,7 +161,7 @@ pub async fn task_browser_engines(window: WebviewWindow) -> Result<Value, String
                     else if rows.is_err() { "unavailable" } else { "ready" };
                 (status, daemon, rows.unwrap_or_default())
             }
-            Err("unavailable") => ("unavailable", None, Default::default()),
+            Err("unavailable" | "browser_disconnected") => ("unavailable", None, Default::default()),
             Err(_) => ("missing", None, Default::default()),
         };
         let installed_browsers = detect_installed_browsers();
@@ -177,7 +177,7 @@ pub async fn task_browser_engines(window: WebviewWindow) -> Result<Value, String
         let switches: Vec<_> = [Engine::Chrome, Engine::Edge].into_iter().filter_map(|engine| {
             let active = selections.iter().find(|s| s.profile.engine == engine);
             let id = active.map(|s| &s.profile.id)
-                .or_else(|| saved?.get(engine.provider().id()).filter(|s| super::persistent_id(s)))?;
+                .or_else(|| saved?.ids.get(engine.provider().id()).filter(|s| super::persistent_id(s)))?;
             Some(json!({"engine":engine, "id":id, "privateMode":active.is_some_and(|s| s.private)}))
         }).collect();
         let choice = selections.last();

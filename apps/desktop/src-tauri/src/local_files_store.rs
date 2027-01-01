@@ -87,13 +87,57 @@ impl Grant {
 struct StoredGrant {
     #[serde(flatten)]
     grant: Grant,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    browser_profiles: HashMap<String, String>,
+    #[serde(flatten)]
+    browser_profiles: BrowserProfiles,
+}
+
+// Keep the original profile map readable by older builds. Only the opaque
+// selection token may leave this device. Private windows never persist either.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserProfiles {
+    #[serde(
+        rename = "browser_profiles",
+        default,
+        skip_serializing_if = "HashMap::is_empty"
+    )]
+    pub ids: HashMap<String, String>,
+    #[serde(
+        rename = "browser_selection_tokens",
+        default,
+        skip_serializing_if = "HashMap::is_empty"
+    )]
+    pub tokens: HashMap<String, String>,
+}
+
+pub fn selection_token() -> Result<String, String> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| "operation_failed")?;
+    Ok(format!("{:032x}", u128::from_le_bytes(bytes)))
+}
+
+pub fn valid_selection_token(value: &str) -> bool {
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+impl BrowserProfiles {
+    fn ensure_tokens(&mut self) -> Result<(), String> {
+        self.tokens
+            .retain(|key, token| self.ids.contains_key(key) && valid_selection_token(token));
+        for key in self.ids.keys() {
+            if !self.tokens.contains_key(key) {
+                self.tokens.insert(key.clone(), selection_token()?);
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
 pub struct Store {
-    pub browser_profiles: HashMap<(String, u64), HashMap<String, String>>,
+    pub browser_profiles: HashMap<(String, u64), BrowserProfiles>,
     pub context: Option<Context>,
     pub grants: Vec<Grant>,
     pub allowed: HashSet<String>,
@@ -189,17 +233,24 @@ impl Store {
             return Err("permission_denied".into());
         }
         if !self.loaded {
-            let records: Vec<StoredGrant> = match fs::read(file) {
+            let mut records: Vec<StoredGrant> = match fs::read(file) {
                 Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "read_failed")?,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
                 Err(_) => return Err("read_failed".into()),
             };
+            // Older clients saved only the profile IDs. Generate missing tokens in
+            // memory and persist them on the next ordinary grant write.
+            for row in &mut records {
+                if row.grant.capabilities.browser {
+                    row.browser_profiles.ensure_tokens()?;
+                }
+            }
             for StoredGrant {
                 grant,
                 browser_profiles,
             } in records
             {
-                if grant.capabilities.browser && !browser_profiles.is_empty() {
+                if grant.capabilities.browser && !browser_profiles.ids.is_empty() {
                     self.browser_profiles.insert(
                         (grant.connection_id.clone(), grant.revision),
                         browser_profiles,
@@ -262,14 +313,21 @@ impl Store {
                             && g.capabilities != grant.capabilities))
             })
             .map(|g| g.revision);
+        let mut profiles = carry
+            .and_then(|r| self.browser_profiles.get(&(id.clone(), r)))
+            .cloned();
+        if let Some(prefs) = profiles.as_mut().filter(|_| carry != Some(grant.revision)) {
+            prefs.tokens.clear();
+            prefs.ensure_tokens()?;
+        }
         self.cancel_connection(Some(id));
         self.allowed.remove(id);
         let previous = self.grants.clone();
         let previous_profiles = self.browser_profiles.clone();
         self.browser_profiles.retain(|(key, _), _| key != id);
-        if let Some(profiles) = carry.and_then(|r| previous_profiles.get(&(id.clone(), r))) {
+        if let Some(profiles) = profiles {
             self.browser_profiles
-                .insert((id.clone(), grant.revision), profiles.clone());
+                .insert((id.clone(), grant.revision), profiles);
         }
         self.grants.retain(|g| &g.connection_id != id);
         self.grants.push(grant);
@@ -380,13 +438,22 @@ mod tests {
         store.activate(&path, context.clone()).unwrap();
         store.authorize(&path, grant.clone()).unwrap();
         let id = grant.connection_id.clone();
-        let profiles = HashMap::from([
-            ("browserskill_chrome".to_string(), "1234abcd".to_string()),
-            ("browserskill_edge".into(), "abcd1234".into()),
-        ]);
+        let mut profiles = BrowserProfiles {
+            ids: HashMap::from([
+                ("browserskill_chrome".to_string(), "1234abcd".to_string()),
+                ("browserskill_edge".into(), "abcd1234".into()),
+            ]),
+            ..Default::default()
+        };
         store
             .browser_profiles
             .insert((id.clone(), 1), profiles.clone());
+        // Upgrade a grants file that predates selection tokens.
+        store.persist(&path).unwrap();
+        store = Store::default();
+        store.activate(&path, context.clone()).unwrap();
+        profiles = store.browser_profiles[&(id.clone(), 1)].clone();
+        assert_eq!(profiles.tokens.len(), 2);
         for step in 0..6 {
             let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             store
@@ -404,10 +471,12 @@ mod tests {
             assert!(store.grant_for(&context, &id).is_err());
             let mut cold = Store::default();
             cold.activate(&path, context.clone()).unwrap();
-            assert_eq!(
-                cold.browser_profiles.get(&(id.clone(), grant.revision)),
-                Some(&profiles)
-            );
+            let restored = &cold.browser_profiles[&(id.clone(), grant.revision)];
+            assert_eq!(restored.ids, profiles.ids);
+            for (name, previous) in &profiles.tokens {
+                assert_ne!(restored.tokens[name], *previous);
+            }
+            profiles = restored.clone();
             assert_eq!(cold.browser_profiles.len(), 1);
             store = cold;
             let stale = [serde_json::json!({"id":id,"revision":grant.revision-1})];

@@ -1,4 +1,4 @@
-use crate::local_files_store::{Context, LocalFilesState, Store};
+use crate::local_files_store::{selection_token, Context, LocalFilesState, Store};
 use crate::task_browser::Scope;
 use crate::task_browser_bsk::{Bsk, Daemon};
 use serde::Serialize;
@@ -98,12 +98,14 @@ struct Selection {
     grant: (String, u64),
     profile: Profile,
     private: bool,
+    token: String,
 }
 
 #[derive(Clone)]
 struct Session {
     scope: Scope,
     engine: Engine,
+    selection_token: String,
     upstream: String,
     daemon: Daemon,
     owned_tabs: HashSet<i64>,
@@ -346,9 +348,11 @@ pub fn revoke(app: &AppHandle) {
     let mut removed = Vec::new();
     sessions.retain(|_, session| {
         if session.scope.allowed(&grants)
-            && selected
-                .iter()
-                .any(|s| s.profile.engine == session.engine && s.context == session.scope.context)
+            && selected.iter().any(|s| {
+                s.profile.engine == session.engine
+                    && s.context == session.scope.context
+                    && s.token == session.selection_token
+            })
         {
             true
         } else {
@@ -386,7 +390,8 @@ impl State {
             if self.selected.iter().any(|s| s.profile.engine == engine) {
                 continue;
             }
-            let Some(id) = saved.get(engine.provider().id()) else {
+            let key = engine.provider().id();
+            let (Some(id), Some(token)) = (saved.ids.get(key), saved.tokens.get(key)) else {
                 continue;
             };
             let mut matches = connected.iter().filter(|p| p.id == *id);
@@ -403,6 +408,7 @@ impl State {
                     grant: grant.clone(),
                     profile: profile.clone(),
                     private: false,
+                    token: token.clone(),
                 },
             );
         }
@@ -420,18 +426,43 @@ impl State {
         if browser_grant(grants, &context).as_ref() != Some(&grant) {
             return Err("permission_denied".into());
         }
+        let key = engine.provider().id();
+        let selected = choice
+            .map(|(profile, private)| {
+                let previous = self.selected.iter().find(|s| {
+                    s.grant == grant
+                        && s.context == context
+                        && s.profile.engine == engine
+                        && s.profile.id == profile.id
+                        && s.private == private
+                });
+                let token = match previous {
+                    Some(old) => old.token.clone(),
+                    None => selection_token()?,
+                };
+                Ok::<_, String>(Selection {
+                    context,
+                    grant: grant.clone(),
+                    profile,
+                    private,
+                    token,
+                })
+            })
+            .transpose()?;
         let previous = grants
             .browser_profiles
             .get(&grant)
             .cloned()
             .unwrap_or_default();
         let saved = grants.browser_profiles.entry(grant.clone()).or_default();
-        let key = engine.provider().id();
-        saved.remove(key);
-        if let Some((profile, false)) = &choice {
-            if persistent_id(&profile.id) {
-                saved.insert(key.into(), profile.id.clone());
-            }
+        saved.ids.remove(key);
+        saved.tokens.remove(key);
+        if let Some(selection) = selected
+            .as_ref()
+            .filter(|s| !s.private && persistent_id(&s.profile.id))
+        {
+            saved.ids.insert(key.into(), selection.profile.id.clone());
+            saved.tokens.insert(key.into(), selection.token.clone());
         }
         if *saved != previous {
             if let Err(error) = grants.persist(file) {
@@ -440,13 +471,8 @@ impl State {
             }
         }
         self.selected.retain(|old| old.profile.engine != engine);
-        if let Some((profile, private)) = choice {
-            self.selected.push(Selection {
-                context,
-                grant,
-                profile,
-                private,
-            });
+        if let Some(selected) = selected {
+            self.selected.push(selected);
         }
         Ok(())
     }
@@ -598,6 +624,10 @@ mod tests {
             cold
         };
         update(&mut store, &mut state, Some(false)).unwrap();
+        let token = state.selected[0].token.clone();
+        assert!(crate::local_files_store::valid_selection_token(&token));
+        update(&mut store, &mut state, Some(false)).unwrap();
+        assert_eq!(state.selected[0].token, token);
         let other = Profile {
             engine: Engine::Edge,
             id: "bbbb1234".into(),
@@ -658,6 +688,15 @@ mod tests {
         assert!(after.selected.is_empty());
         after.restore(&cold, &context, &connected);
         assert_eq!(after.selected.len(), 2);
+        assert_eq!(
+            after
+                .selected
+                .iter()
+                .find(|s| s.profile.engine == Engine::Chrome)
+                .unwrap()
+                .token,
+            token
+        );
         let scope = Scope {
             context: context.clone(),
             connection: grant.connection_id.clone(),
@@ -677,12 +716,36 @@ mod tests {
         assert!(after.selected.is_empty());
         assert!(update(&mut cold, &mut after, Some(false)).is_err());
         update(&mut store, &mut state, Some(true)).unwrap();
+        let private_token = &state.selected.last().unwrap().token;
+        assert_ne!(private_token, &token);
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(private_token));
         let mut private = reload();
         private.allowed.insert("a".into());
         after.restore(&private, &context, &connected);
         assert_eq!(after.selected.len(), 1);
         assert!(after.selected[0].profile == other);
         update(&mut store, &mut state, Some(false)).unwrap();
+        let next_token = state.selected.last().unwrap().token.clone();
+        assert_ne!(next_token, token);
+        state
+            .update(
+                &mut store,
+                &path,
+                context.clone(),
+                first.clone(),
+                Engine::Chrome,
+                Some((
+                    Profile {
+                        id: "ff001122".into(),
+                        ..profile.clone()
+                    },
+                    false,
+                )),
+            )
+            .unwrap();
+        assert_ne!(state.selected.last().unwrap().token, next_token);
         update(&mut store, &mut state, None).unwrap();
         let mut disconnected = reload();
         disconnected.allowed.insert("a".into());

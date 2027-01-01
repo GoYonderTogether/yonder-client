@@ -98,6 +98,7 @@ fn execute(ticket: Arc<Ticket>, command: Command) -> Result<Value, String> {
             app,
             scope,
             provider.ok_or("invalid_arguments")?,
+            args["selectionToken"].as_str(),
             &ticket.cancelled,
         ),
         ("browser_session", Some("list")) => {

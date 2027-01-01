@@ -96,7 +96,7 @@ impl Bsk {
                 }
             }
             if Instant::now() >= until {
-                return Err("unavailable");
+                return Err("browser_disconnected");
             }
             std::thread::sleep(Duration::from_millis(80));
         }
