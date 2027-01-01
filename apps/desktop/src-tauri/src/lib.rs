@@ -324,6 +324,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             local_files::quicklook::local_files_preview_large,
             local_chat_copy::local_chat_copy,
+            local_chat_copy::check_local_chat_copy,
             custom_connector_commands::custom_connector_confirm,
             custom_connector_commands::custom_connector_execute,
             custom_connector_commands::custom_connector_cancel,

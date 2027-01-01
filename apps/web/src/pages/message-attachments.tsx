@@ -4,6 +4,7 @@ import type { CachedMessage } from "@yonder/ui-data";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { splitLocalCopyLinks } from "../app/local-chat-copy.ts";
+import { supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";
 import { useOpenAttachmentDetail } from "../preview/attachment-detail.tsx";
@@ -13,6 +14,7 @@ import { MediaPreview } from "../preview/media-preview.tsx";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
 import { useAttachmentRevoked } from "../preview/use-media-blob.ts";
+import { AttachmentFolder } from "./attachment-folder.tsx";
 import { LocalMessageAttachments } from "./local-message-attachments.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import {
@@ -148,6 +150,7 @@ function MessageAttachment({
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.cloudExpired")}</p>
 			)}
 			{inline}
+			{!pending && !hidden && supportsImagePreviewDownload() && <AttachmentFolder card={card} target={attachment} />}
 		</AttachmentTile>
 	);
 }

@@ -275,6 +275,55 @@ pub async fn local_chat_copy(
     .await
 }
 
+fn existing_chat_copy(home: &Path, path: &str) -> Option<std::path::PathBuf> {
+    let (id, name) = path
+        .strip_prefix(&format!("~/{ROOT_DIR}/"))?
+        .split_once('/')?;
+    if id.len() != 32 || !id.bytes().all(|b| HEX.contains(&b)) {
+        return None;
+    }
+    validate_name(name).ok()?;
+    let root = home.join(ROOT_DIR);
+    let dir = root.join(id);
+    for parent in [home, &root, &dir] {
+        let meta = fs::symlink_metadata(parent).ok()?;
+        if !meta.is_dir() || crate::local_files_text::link_like(&meta) {
+            return None;
+        }
+    }
+    let file = dir.join(name);
+    let meta = fs::symlink_metadata(&file).ok()?;
+    (meta.is_file() && !crate::local_files_text::link_like(&meta)).then_some(file)
+}
+
+#[tauri::command]
+pub async fn check_local_chat_copy(
+    app: AppHandle,
+    window: WebviewWindow,
+    context: Context,
+    connection_id: String,
+    path: String,
+    reveal: bool,
+) -> Result<bool, String> {
+    main_window(&window)?;
+    off_thread(move || {
+        let home = local_files_operations::home().map_err(str::to_string)?;
+        let state = app.state::<LocalFilesState>();
+        let store = state.lock().map_err(|_| "read_failed".to_string())?;
+        require_device_grant(&store, &context, &connection_id)?;
+        drop(store);
+        let Some(file) = existing_chat_copy(&home, &path) else {
+            return Ok(false);
+        };
+        if reveal {
+            tauri_plugin_opener::reveal_item_in_dir(file)
+                .map_err(|_| "reveal_failed".to_string())?;
+        }
+        Ok(true)
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -457,6 +506,12 @@ mod tests {
         assert!(first.starts_with("~/Yonder/") && first.ends_with("/note.txt"));
         assert!(second.starts_with("~/Yonder/") && second.ends_with("/note.txt"));
         assert_ne!(first, second);
+        let saved = existing_chat_copy(home.path(), &first).unwrap();
+        assert_eq!(fs::read(saved).unwrap(), b"first");
+        assert!(
+            existing_chat_copy(home.path(), &first.replace("note.txt", "../note.txt")).is_none()
+        );
+        assert!(existing_chat_copy(home.path(), "~/Yonder/../note.txt").is_none());
         assert!(!first.contains(&home.path().to_string_lossy().to_string()));
 
         let first_id = first.split('/').nth(2).expect("first id");
