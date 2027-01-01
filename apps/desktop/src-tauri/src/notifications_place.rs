@@ -88,7 +88,21 @@ pub async fn cancel() {
     let _ = invoke(|context, reply| unsafe { yonder_ios_cancel_place_reminder(context, reply) }).await;
 }
 
+#[cfg(target_os = "macos")]
+fn check_location_services() -> Result<(), &'static str> {
+    extern "C" {
+        fn yonder_mac_location_enabled() -> bool;
+    }
+    if unsafe { yonder_mac_location_enabled() } {
+        Ok(())
+    } else {
+        Err("location_services_disabled")
+    }
+}
+
 pub async fn prepare_location() -> Result<(), &'static str> {
+    #[cfg(target_os = "macos")]
+    check_location_services()?;
     match invoke(|context, reply| unsafe { yonder_apple_prepare_location(context, reply) }).await {
         0 => Ok(()),
         1 => Err("location_permission_required"),
@@ -129,6 +143,18 @@ extern "C" fn receive_location(
 pub async fn current_location() -> LocationResult {
     // Manual place capture retains its existing one-shot, recent-fix policy.
     read_location(0).await
+}
+
+// Local picker only. Never prompts, binds a connector or accepts a caller-supplied timestamp.
+#[cfg(target_os = "macos")]
+pub async fn current_location() -> LocationResult {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    check_location_services()?;
+    let start = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "location_unavailable")?
+        .as_millis() as i64;
+    read_location(start).await
 }
 
 async fn read_location(requested_at_ms: i64) -> LocationResult {

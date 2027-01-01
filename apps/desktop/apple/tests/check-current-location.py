@@ -34,14 +34,17 @@ static NSString *UIApplicationDidEnterBackgroundNotification = @"background";
 
 #endif
 static int prompts;
+static BOOL servicesEnabled;
 static CLAuthorizationStatus permission = kCLAuthorizationStatusAuthorizedAlways;
 static CLAccuracyAuthorization precision = CLAccuracyAuthorizationFullAccuracy;
 @interface TestManager : NSObject
++ (BOOL)locationServicesEnabled;
 @property(nonatomic, weak) id delegate;
 @property CLLocationAccuracy desiredAccuracy;
 @property int starts, singles, stops;
 @end
 @implementation TestManager
++ (BOOL)locationServicesEnabled { return servicesEnabled; }
 - (CLAuthorizationStatus)authorizationStatus { return permission; }
 - (CLAccuracyAuthorization)accuracyAuthorization { return precision; }
 - (void)requestWhenInUseAuthorization { prompts++; }
@@ -98,6 +101,9 @@ int main() {
         };
 
 #if TEST_MAC
+        assert(!yonder_mac_location_enabled());
+        servicesEnabled = YES;
+        assert(yonder_mac_location_enabled());
         auto prepare = []() {
             static int result;
             result = -1;
