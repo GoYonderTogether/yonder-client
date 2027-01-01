@@ -33,6 +33,8 @@ import {
 } from "./attachment-queue.ts";
 
 export type OutgoingFile = {
+	/** Local native picker reference. Never included in the upload. */
+	sourceToken?: string;
 	nonce: string;
 	name: string;
 	mimeType: string;

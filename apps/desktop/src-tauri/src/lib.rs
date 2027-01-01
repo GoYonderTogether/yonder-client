@@ -97,6 +97,8 @@ mod desktop_windows;
 #[cfg(desktop)]
 mod local_chat_copy;
 #[cfg(desktop)]
+mod chat_file_picker;
+#[cfg(desktop)]
 mod local_files;
 #[cfg(any(target_os = "macos", windows))]
 mod browser_skill;
@@ -325,6 +327,9 @@ pub fn run() {
             local_files::quicklook::local_files_preview_large,
             local_chat_copy::local_chat_copy,
             local_chat_copy::check_local_chat_copy,
+            chat_file_picker::pick_chat_files,
+            chat_file_picker::read_chat_selection,
+            chat_file_picker::check_chat_source,
             custom_connector_commands::custom_connector_confirm,
             custom_connector_commands::custom_connector_execute,
             custom_connector_commands::custom_connector_cancel,
@@ -395,6 +400,7 @@ pub fn run() {
             local_model_commands::local_model_watch
         ])
         .manage(local_files_store::LocalFilesState::default())
+        .manage(chat_file_picker::Selections::default())
         .manage(custom_connectors::CustomConnectorState::default())
         .manage(device_model::DeviceModelState::default())
         .manage(chatgpt_provider_store::ProviderState::default())

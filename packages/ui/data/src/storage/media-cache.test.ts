@@ -191,3 +191,31 @@ test("an outgoing attachment stays local during cache writes and respects cache 
 	oldSession.finish();
 	await expect(oldSession.saving).resolves.toBeUndefined();
 });
+
+test("signed attachment progress counts received bytes without changing the payload or MIME type", async () => {
+	recordsCache();
+	const onProgress = vi.fn();
+	const stream = new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(new Uint8Array([1, 2]));
+			controller.enqueue(new Uint8Array([3, 4, 5]));
+			controller.close();
+		},
+	});
+	const fetch = vi
+		.spyOn(globalThis, "fetch")
+		.mockResolvedValue(new Response(stream, { headers: { "content-type": "application/zip" } }));
+	try {
+		const result = await loadMedia("owner", { attachmentId: "progress" }, "original", {
+			sign: async () => ({ url: "https://media.test/a.zip" }),
+			local: vi.fn(),
+			onProgress,
+		});
+		expect(onProgress.mock.calls).toEqual([[2], [5]]);
+		expect(result?.blob.type).toBe("application/zip");
+		if (!result) throw new Error("Missing download");
+		expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
+	} finally {
+		fetch.mockRestore();
+	}
+});

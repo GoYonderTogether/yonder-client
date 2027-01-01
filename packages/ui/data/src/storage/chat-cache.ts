@@ -157,6 +157,7 @@ export async function clearChatCache(reason: "logout" | "login" = "logout"): Pro
 	});
 }
 
+export const attachmentSourceKey = (owner: string, id: string) => `attachment-source:${owner}:${id}`;
 export const attachmentCacheKey = (owner: string, id: string) => `blob:${owner}:${id}`;
 export const outboxCacheKey = (owner: string, conversation: string, nonce = "") =>
 	`outbox:${owner}:${conversation}:${nonce}`;

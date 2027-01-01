@@ -27,6 +27,7 @@ export function useAttachmentBlob(attachment: Attachment, variant: MediaVariant 
 
 	return {
 		...result,
+		owner,
 		async loadPart(part: Attachment) {
 			if (part.id === id) return result.load();
 			if (!owner) return;

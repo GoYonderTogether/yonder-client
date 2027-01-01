@@ -178,6 +178,7 @@ export { usePresenceReport } from "./realtime/presence.ts";
 export { useRealtimeSync } from "./realtime/use-realtime-sync.ts";
 export {
 	attachmentCacheKey,
+	attachmentSourceKey,
 	chatCacheGeneration,
 	chatCacheKeys,
 	outboxCacheKey,

@@ -1,7 +1,13 @@
 import type { Message } from "@yonder/protocol";
 import { ownedRecord, stage } from "../hooks/attachment-queue.ts";
 import type { OutboxRecord } from "../hooks/chat-outbox.ts";
-import { outboxCacheKey, readChatCache } from "../storage/chat-cache.ts";
+import {
+	attachmentSourceKey,
+	chatCacheGeneration,
+	outboxCacheKey,
+	readChatCache,
+	writeChatCache,
+} from "../storage/chat-cache.ts";
 import { loadMedia } from "../storage/media-cache.ts";
 
 // Only uploaded files identify the bytes that left this device. The temporary row can
@@ -12,6 +18,7 @@ async function register(owner: string, attachmentId: string, localBlob: Blob | P
 
 export function stageSentPreviews(owner: string, receipt: Message, submitted?: OutboxRecord) {
 	const { clientNonce, conversationId } = receipt;
+	const generation = chatCacheGeneration();
 	if (
 		!clientNonce ||
 		receipt.recalled ||
@@ -40,6 +47,8 @@ export function stageSentPreviews(owner: string, receipt: Message, submitted?: O
 				(file.uploaded.size != null && file.uploaded.size !== file.blob.size)
 			)
 				return;
+			if (file.sourceToken)
+				void writeChatCache(attachmentSourceKey(owner, attachment.id), file.sourceToken, generation).catch(() => {});
 			return file.blob;
 		};
 		const localBlob = submitted ? match(submitted) : lookup?.then(match);

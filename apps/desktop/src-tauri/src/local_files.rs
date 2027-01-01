@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{ipc::Response, AppHandle, Manager, WebviewWindow};
 
 #[path = "local_files_preview.rs"]
-mod preview;
+pub(crate) mod preview;
 
 #[cfg(target_os = "macos")]
 #[path = "local_files_quicklook.rs"]
