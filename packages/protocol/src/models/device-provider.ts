@@ -14,6 +14,8 @@ export interface DeviceProviderTarget {
 }
 
 export interface DeviceModelEndpoint {
+	/** Supports chat streams governed by idle time when the gateway opts in. */
+	streamIdle?: true;
 	/** Maximum UTF-8 JSON inference body the native shell accepts. Absent on legacy shells. */
 	maxRequestBytes?: number;
 	endpointId: string;
@@ -129,6 +131,8 @@ export type DeviceLocalRelayRequest = DeviceLocalRelayInput & {
 	endpointId: string;
 	revision: number;
 	expiresAt: string;
+	/** Negotiated chat only. expiresAt gates admission, then progress renews the idle timer without a part-count cap. */
+	streamIdle?: true;
 };
 
 /**

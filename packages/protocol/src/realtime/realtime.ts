@@ -100,7 +100,15 @@ export type ClientEvent =
 	| { type: "provider.relay.ready"; endpoints: DeviceModelEndpoint[] }
 	| { type: "provider.relay.head"; mode: "device-local"; relayId: string; status: number; contentType?: string }
 	| { type: "provider.relay.chunk"; mode: "device-local"; relayId: string; seq: number; part: string }
-	| { type: "provider.relay.end"; mode: "device-local"; relayId: string; nextSeq: number; error?: DeviceModelError }
+	| {
+			type: "provider.relay.end";
+			mode: "device-local";
+			relayId: string;
+			nextSeq: number;
+			error?: DeviceModelError;
+			stage?: "headless" | "desktop" | "astra";
+			fault?: "frame_bytes" | "total_bytes" | "part_count" | "sse" | "idle" | "astra_frame_bytes" | "astra_sse";
+	  }
 	/**
 	 * A terminal job (started by `shell`, or found on restart) ended. The device reports it once; the
 	 * server turns it into one `【事件 · 终端】` for the owning Bot (TOOLS-V3 §4).
