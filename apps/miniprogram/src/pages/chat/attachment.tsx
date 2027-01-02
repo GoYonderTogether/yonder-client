@@ -13,22 +13,25 @@ import { ChatView } from "./host";
 export function ChatThumbnail({
 	src,
 	draft,
+	timeline,
 	onSizeChange,
 }: {
 	src: string;
 	draft?: boolean;
+	timeline?: boolean | undefined;
 	onSizeChange?: (() => void) | undefined;
 }) {
-	const [width, setWidth] = useState<number>();
+	const [ratio, setRatio] = useState(1);
+	const width = timeline ? Math.min(6, ratio * 8) : Math.min(1, ratio) * (draft ? 3 : 4);
 	return (
 		<Image
 			className={draft ? "composer-file-image" : "message-attachment-image"}
 			src={src}
 			mode="widthFix"
-			style={{ width: `calc(var(--control-md) * ${width ?? (draft ? 3 : 6)})` }}
+			style={{ width: `calc(var(--control-md) * ${width})` }}
 			onLoad={({ detail }) => {
-				const ratio = Number(detail.width) / Number(detail.height);
-				if (Number.isFinite(ratio) && ratio > 0) setWidth(Math.min(draft ? 3 : 6, ratio * (draft ? 3 : 8)));
+				const aspect = Number(detail.width) / Number(detail.height);
+				if (Number.isFinite(aspect) && aspect > 0) setRatio(aspect);
 				onSizeChange?.();
 			}}
 		/>
@@ -118,7 +121,7 @@ export function MessageAttachment({
 				{image ? (
 					<View id={id}>
 						{path ? (
-							<ChatThumbnail src={path} onSizeChange={onSizeChange} />
+							<ChatThumbnail src={path} timeline={timeline} onSizeChange={onSizeChange} />
 						) : (
 							<View className="message-attachment-image mini-chat-attachment-placeholder">
 								<Text>{error ? t("点击重试", "Tap to retry") : t("正在加载…", "Loading…")}</Text>
