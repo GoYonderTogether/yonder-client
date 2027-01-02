@@ -8,6 +8,7 @@ import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput } from "
 
 const records = vi.hoisted(() => new Map<string, unknown>());
 const refuseWrite = vi.hoisted(() => vi.fn<() => boolean>());
+const persist = vi.hoisted(() => vi.fn());
 const deleting = vi.hoisted(() => vi.fn());
 const cacheMedia = vi.hoisted(() => vi.fn());
 vi.mock("../storage/media-cache.ts", () => ({ loadMedia: cacheMedia }));
@@ -26,7 +27,11 @@ vi.mock("../storage/chat-cache.ts", async (original) => ({
 		if (value === undefined) {
 			deleting(key);
 			records.delete(key);
-		} else records.set(key, value);
+		} else {
+			const delay = persist(value);
+			if (delay) await delay;
+			records.set(key, value);
+		}
 		return value;
 	},
 	removeChatCache: async (key: string) => records.delete(key),
@@ -44,6 +49,7 @@ beforeEach(() => {
 	records.clear();
 	refuseWrite.mockReset().mockReturnValue(false);
 	deleting.mockReset();
+	persist.mockReset();
 	cacheMedia.mockReset().mockResolvedValue(undefined);
 });
 
@@ -702,7 +708,7 @@ test("unknown POST after restart checks the original person's receipt before ret
 		const choice = vi.fn();
 		await outbox.retry("one", "alice", "first", undefined, choice);
 		await vi.waitFor(() => expect(records.has(key)).toBe(false));
-		expect(messages).toHaveBeenCalledWith("one", undefined, { markRead: false });
+		expect(messages).toHaveBeenCalledWith("one", undefined, { markRead: false, signal: expect.any(AbortSignal) });
 		expect(choice).not.toHaveBeenCalled();
 		expect(sendMessage).not.toHaveBeenCalled();
 		expect(client.getQueryData(keys.messages.latest("one"))).toMatchObject({ pages: [{ items: [{ id: "posted" }] }] });
@@ -1072,3 +1078,120 @@ test("an interrupted voice stays local across restarts without blocking later me
 		finish();
 	}
 });
+
+test.each(["lost-body", "missing-id", "cache-abort", "submission-abort"])(
+	"two mobile images recover after %s without losing their order or replaying an acknowledged upload",
+	async (fault) => {
+		const uploads: string[] = [];
+		const posts: SendInput[] = [];
+		const client = new ApiClient({
+			baseUrl: "https://chat.test",
+			appVersion: "test",
+			clientKind: "shell",
+			tokens: { getAccessToken: () => "A", setAccessToken: () => {} },
+			async fetch(url, init) {
+				if (url.endsWith("/me")) return Response.json(alice);
+				if (url.endsWith("/attachments")) {
+					const nonce = String((init.body as FormData).get("clientNonce"));
+					uploads.push(nonce);
+					if (uploads.length === 2 && fault === "missing-id") return Response.json({});
+					if (uploads.length === 2 && fault === "lost-body") return new Response('{"id":');
+					return Response.json({ id: nonce });
+				}
+				const request = JSON.parse(String(init.body));
+				posts.push(request);
+				return Response.json({ message: confirmation("alice", request), clientNonce: request.clientNonce });
+			},
+		});
+		let failed = false;
+		persist.mockImplementation((record: OutboxRecord) => {
+			if (failed || !fault.endsWith("-abort")) return;
+			if (fault === "cache-abort" ? record.files[1]?.uploaded : record.stage === "submitted") {
+				failed = true;
+				throw new DOMException("transaction interrupted", "UnknownError");
+			}
+		});
+		const key = outboxCacheKey("alice", "one", first.clientNonce);
+		const outbox = chatOutbox(query(), createEndpoints(client));
+		const stop = outbox.start(
+			() => "A",
+			async () => false,
+		);
+		try {
+			await outbox.enqueue("one", "alice", { ...first, files: mobileFiles(100, 110) });
+			await vi.waitFor(() => expect(uploads).toEqual(["file-0", "file-1"]));
+			expect(posts).toHaveLength(0);
+			expect(records.get(key)).toMatchObject({ message: { pending: true } });
+			outbox.resume();
+			await vi.waitFor(() => expect(records.has(key)).toBe(false));
+			expect(uploads).toEqual(fault === "submission-abort" ? ["file-0", "file-1"] : ["file-0", "file-1", "file-1"]);
+			expect(posts).toEqual([{ ...first, attachmentIds: ["file-0", "file-1"] }]);
+		} finally {
+			stop();
+		}
+	},
+);
+
+test("a suspended cache write releases the conversation after a deadline and retries with backoff", async () => {
+	vi.useFakeTimers();
+	const uploadAttachment = vi.fn(async () => ({ id: "img" }));
+	const sendMessage = vi.fn(async () => ({ message: confirmation("alice"), clientNonce: first.clientNonce }));
+	const api = { me: async () => alice, uploadAttachment, sendMessage } as unknown as Endpoints;
+	const outbox = chatOutbox(query(), api);
+	const stop = outbox.start(
+		() => "A",
+		async () => false,
+	);
+	persist.mockImplementationOnce(() => new Promise(() => {}));
+	try {
+		await outbox.enqueue("one", "alice", { ...first, files: mobileFiles(100) });
+		await vi.advanceTimersByTimeAsync(31_999);
+		expect(uploadAttachment).toHaveBeenCalledOnce();
+		expect(sendMessage).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(uploadAttachment).toHaveBeenCalledTimes(2);
+		expect(sendMessage).toHaveBeenCalledOnce();
+		expect(records.size).toBe(0);
+	} finally {
+		stop();
+		vi.useRealTimers();
+	}
+});
+
+test.each(["me", "history"])(
+	"a suspended %s request retries without bypassing identity or replaying a delivered photo",
+	async (fault) => {
+		vi.useFakeTimers();
+		const me = vi.fn(async (_signal?: AbortSignal) => alice);
+		const messages = vi.fn(async (_id: string, _before: unknown, _options: { signal: AbortSignal }) => ({
+			items: [{ ...confirmation("alice"), attachments: [uploaded] }],
+		}));
+		const sendMessage = vi.fn();
+		if (fault === "me") me.mockImplementationOnce(() => new Promise(() => {}));
+		else messages.mockImplementationOnce(() => new Promise(() => {}));
+		records.set(outboxCacheKey("alice", "one", "first"), {
+			request: first,
+			files: [localFile],
+			stage: "submitted",
+			message: { ...outgoingMessage("one", "alice", first), attachments: [uploaded] },
+		});
+		const outbox = chatOutbox(query(), { me, messages, sendMessage } as unknown as Endpoints);
+		const stop = outbox.start(
+			() => "A",
+			async () => false,
+		);
+		try {
+			await vi.advanceTimersByTimeAsync(31_999);
+			expect(fault === "me" ? me : messages).toHaveBeenCalledOnce();
+			expect(records.size).toBe(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(fault === "me" ? me : messages).toHaveBeenCalledTimes(2);
+			expect(fault === "me" ? me.mock.calls[0]?.[0]?.aborted : messages.mock.calls[0]?.[2].signal.aborted).toBe(true);
+			expect(records.size).toBe(0);
+			expect(sendMessage).not.toHaveBeenCalled();
+		} finally {
+			stop();
+			vi.useRealTimers();
+		}
+	},
+);

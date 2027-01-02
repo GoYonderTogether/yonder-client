@@ -64,6 +64,30 @@ export type OutboxRecord = {
 
 const MIN_RETRY_MS = 2_000;
 const MAX_RETRY_MS = 30_000;
+
+// A suspended WebView may never settle a read or storage request, even after abort.
+async function boundedStep<T>(start: (signal: AbortSignal) => Promise<T>) {
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			reject(new NetworkError(undefined));
+			controller.abort();
+		}, 30_000);
+	});
+	try {
+		return await Promise.race([start(controller.signal), deadline]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+// WebKit can close the database with an in-flight transaction when the app is suspended.
+// Session changes, quota and user cancellation are not transient storage errors.
+function interruptedStorage(error: unknown) {
+	return error instanceof DOMException && ["UnknownError", "InvalidStateError", "TimeoutError"].includes(error.name);
+}
+
 const outboxes = new WeakMap<QueryClient, ChatOutbox>();
 
 export function chatOutbox(client: QueryClient, api: Endpoints) {
@@ -435,7 +459,7 @@ class ChatOutbox {
 		const token = this.accessToken?.();
 		if (!owner || !token || this.timer || globalThis.navigator?.onLine === false) return;
 		const generation = chatCacheGeneration();
-		void listChatCache<OutboxRecord | CachedMessage>(`outbox:${owner}:`)
+		void boundedStep(() => listChatCache<OutboxRecord | CachedMessage>(`outbox:${owner}:`))
 			.then(async (entries) => {
 				const queued = ordered(entries, owner);
 				if (
@@ -476,26 +500,31 @@ class ChatOutbox {
 					});
 				}
 			})
-			.catch(() => {});
+			.catch((error) => {
+				if (
+					(error instanceof NetworkError || interruptedStorage(error)) &&
+					generation === chatCacheGeneration() &&
+					this.owner() === owner
+				)
+					this.retryLater();
+			});
 	}
 
 	private getAuthenticatedMember(token: string) {
 		if (this.accessToken?.() !== token) return undefined;
 		const generation = chatCacheGeneration();
 		if (this.authenticated?.token !== token || this.authenticated.generation !== generation) {
-			this.authenticated = {
-				generation,
-				token,
-				member: this.api.me().then(
-					(me) => me.member.id,
-					() => {
-						if (this.authenticated?.token === token && this.authenticated.generation === generation)
-							this.authenticated = undefined;
-						this.retryLater();
-						return undefined;
-					},
-				),
-			};
+			const member = boundedStep((signal) => this.api.me(signal)).then(
+				(me) => me.member.id,
+				() => {
+					if (this.authenticated?.member === member) {
+						this.authenticated = undefined;
+						if (this.accessToken?.() === token && generation === chatCacheGeneration()) this.retryLater();
+					}
+					return undefined;
+				},
+			);
+			this.authenticated = { generation, token, member };
 		}
 		return this.authenticated.member;
 	}
@@ -507,11 +536,27 @@ class ChatOutbox {
 		const authorized = () => currentSession() && this.accessToken?.() === token;
 		const receipt = () => this.confirmed(owner, conversationId, entry.request.clientNonce);
 		let submitted = entry;
+		const saveRecord = (update: (record: OutboxRecord) => OutboxRecord) =>
+			boundedStep((signal) =>
+				updateChatCache<OutboxRecord>(
+					key,
+					(record) =>
+						!signal.aborted &&
+						currentSession() &&
+						ownedRecord(record, owner, conversationId, entry.request.clientNonce) &&
+						record.message.pending
+							? update(record)
+							: record,
+					generation,
+				),
+			);
 		const finish = async (message: Message) => {
 			updateMessage(this.client, message, submitted);
 			if (hasAttachments(submitted)) void this.client.invalidateQueries({ queryKey: ["storage-quota"] });
 			// A failed local delete must never turn an acknowledged write into a failed send.
-			await updateChatCache(key, () => undefined, generation).catch(() => this.cleanup.add(`${generation}:${key}`));
+			await boundedStep(() => updateChatCache(key, () => undefined, generation)).catch(() =>
+				this.cleanup.add(`${generation}:${key}`),
+			);
 			if (!currentSession()) return;
 			this.retryDelay = MIN_RETRY_MS;
 			this.onSent?.(owner, conversationId);
@@ -527,7 +572,7 @@ class ChatOutbox {
 		};
 		let postingWithCachedAttachments = false;
 		try {
-			const current = await readChatCache<OutboxRecord>(key);
+			const current = await boundedStep(() => readChatCache<OutboxRecord>(key));
 			if (!authorized()) return;
 			submitted = current ?? entry;
 			const confirmed = receipt();
@@ -538,7 +583,9 @@ class ChatOutbox {
 			}
 			if (stage(current) === "submitted" && hasAttachments(current)) {
 				// An incomplete history page can prove success but never proves that a request failed.
-				const page = await this.api.messages(conversationId, undefined, { markRead: false });
+				const page = await boundedStep((signal) =>
+					this.api.messages(conversationId, undefined, { markRead: false, signal }),
+				);
 				if (!authorized()) return;
 				const prior =
 					receipt() ??
@@ -550,29 +597,32 @@ class ChatOutbox {
 			const remoteIds = [...(current.request.attachmentIds ?? [])];
 			const upload = async (file: OutgoingFile, index: number, signal?: AbortSignal) => {
 				const save = (update: OutgoingFile) =>
-					updateChatCache<OutboxRecord>(
-						key,
-						(record) => {
-							if (!record) return;
-							const files = [...record.files];
-							files[index] = update;
-							return { ...record, files };
-						},
-						generation,
-					);
-				const prepared = !file.uploaded && this.prepare ? await this.prepare(file) : file;
+					saveRecord((record) => {
+						const files = [...record.files];
+						files[index] = update;
+						return { ...record, files };
+					});
+				const cached = file.uploaded?.id ? file.uploaded : undefined;
+				const prepared = !cached && this.prepare ? await this.prepare(file) : file;
 				if (prepared !== file && !(await save(prepared))) return;
-				const stored = await readChatCache(key);
+				const stored = await boundedStep(() => readChatCache(key));
 				if (!authorized() || receipt() || !stored || signal?.aborted) return;
 				const attachment =
-					prepared.uploaded ??
-					(await this.api.uploadAttachment(
-						new File([prepared.blob], prepared.name, { type: prepared.mimeType }),
-						prepared.nonce,
-						signal,
-						{ retried: true },
-					));
-				if (!currentSession() || (!prepared.uploaded && !(await save({ ...prepared, uploaded: attachment })))) return;
+					cached ??
+					(await this.api
+						.uploadAttachment(
+							new File([prepared.blob], prepared.name, { type: prepared.mimeType }),
+							prepared.nonce,
+							signal,
+							{ retried: true },
+						)
+						.catch((error) => {
+							// A truncated 2xx upload reply can follow a successful write. Reuse the original upload nonce.
+							if (error instanceof SyntaxError) throw new NetworkError(undefined);
+							throw error;
+						}));
+				if (typeof attachment?.id !== "string" || !attachment.id) throw new NetworkError(undefined);
+				if (!currentSession() || (!cached && !(await save({ ...prepared, uploaded: attachment })))) return;
 				return attachment.id;
 			};
 			for (let index = 0; index < current.files.length; ) {
@@ -596,16 +646,7 @@ class ChatOutbox {
 				}
 				index += batch.length;
 			}
-			const stored = await updateChatCache<OutboxRecord>(
-				key,
-				(record) =>
-					ownedRecord(record, owner, conversationId, current.request.clientNonce) &&
-					record.message.pending &&
-					authorized()
-						? { ...record, stage: "submitted" }
-						: record,
-				generation,
-			);
+			const stored = await saveRecord((record) => (authorized() ? { ...record, stage: "submitted" } : record));
 			if (!authorized()) return;
 			if (stored) submitted = stored;
 			const received = receipt();
@@ -690,6 +731,7 @@ class ChatOutbox {
 			if (
 				entry.request.type !== "voice" &&
 				(error instanceof NetworkError ||
+					interruptedStorage(error) ||
 					(error instanceof ApiError && (error.status >= 500 || error.code === "compact_busy")))
 			) {
 				this.retryLater();
