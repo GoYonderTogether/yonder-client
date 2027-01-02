@@ -8,6 +8,7 @@ import type {
 	JoinLiveMeetingSourceResponse,
 	LiveMeetingCaptureState,
 	LiveMeetingProgress,
+	MeetingAudience,
 	MeetingLiveCurrentResponse,
 	MeetingLiveNote,
 	MeetingRecord,
@@ -216,6 +217,10 @@ export function meetingEndpoints(client: ApiClient) {
 		},
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);
+		},
+		meetingAudience(id: string, role?: string): Promise<MeetingAudience> {
+			const search = role ? `?role=${encodeURIComponent(role)}` : "";
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/audience${search}`);
 		},
 		resolveOfflineMerge(
 			id: string,

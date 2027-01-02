@@ -28,6 +28,9 @@ vi.mock("@yonder/ui-data", async (importOriginal) => {
 		...actual,
 		usePerson: () => audioState.owner,
 		useMeetingSpeaker: () => ({ mutate: audioState.save }),
+		useMeetingAudience: () => ({ data: undefined }),
+		usePeopleDirectory: () => ({ data: { people: [] } }),
+		useEntityProfile: () => ({ data: undefined }),
 		useContacts: () => ({
 			data: {
 				items: [

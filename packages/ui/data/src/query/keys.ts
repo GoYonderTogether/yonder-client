@@ -19,6 +19,7 @@ export const keys = {
 		lists: () => ["meetings", "list"] as const,
 		list: (conversationId: string) => ["meetings", "list", conversationId] as const,
 		detail: (id: string) => ["meetings", "detail", id] as const,
+		audience: (id: string) => ["meetings", "audience", id] as const,
 		/** The account's recording in progress, as the live scene panel reads it (`GET /live/current`). */
 		liveScene: () => ["meetings", "live-scene"] as const,
 	},
@@ -42,6 +43,10 @@ export const keys = {
 		revisions: (path: string) => ["memory", "file", path, "revisions"] as const,
 		folders: () => ["memory", "folders"] as const,
 		entity: (id: string) => ["memory", "entity", id] as const,
+		peopleRoot: () => ["memory", "people"] as const,
+		people: (query = "") => ["memory", "people", query] as const,
+		entityIdentityRoot: (id: string) => ["memory", "entity", id, "identity"] as const,
+		entityIdentity: (id: string, reveal?: string) => ["memory", "entity", id, "identity", reveal ?? "masked"] as const,
 	},
 	quota: () => ["quota"] as const,
 	quotaConfig: () => ["quota", "config"] as const,
@@ -62,6 +67,8 @@ export const keys = {
 		all: (id: string) => ["messages", id] as const,
 		latest: (id: string) => ["messages", id, "latest"] as const,
 		page: (id: string, cursor: string) => ["messages", id, "page", cursor] as const,
+		personReferencesRoot: () => ["messages", "person-references"] as const,
+		personReferences: (id: string, key: string) => ["messages", "person-references", id, key] as const,
 	},
 	friendRequests: {
 		all: () => ["friend-requests"] as const,

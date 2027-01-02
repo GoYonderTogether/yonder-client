@@ -1,3 +1,4 @@
+import type { PersonTextReference } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 import { lazy, type ReactNode, Suspense } from "react";
 import { PreviewBoundary } from "../preview/preview-boundary.tsx";
@@ -13,6 +14,7 @@ export function ConversationMessageBody({
 	sharedConversation,
 	sourceMessages,
 	deviceFiles,
+	personReferences,
 	recordingQuote,
 	collapse,
 }: {
@@ -21,6 +23,7 @@ export function ConversationMessageBody({
 	sharedConversation: boolean | undefined;
 	sourceMessages: ReadonlyMap<string, CachedMessage> | undefined;
 	deviceFiles: boolean;
+	personReferences?: readonly PersonTextReference[] | undefined;
 	recordingQuote?: ReactNode;
 	collapse?: boolean;
 }) {
@@ -35,6 +38,7 @@ export function ConversationMessageBody({
 			enableReferences={message.senderKind === "bot" && Boolean(sourceMessages)}
 			streaming={message.streaming}
 			DeviceFileLink={deviceFiles ? DeviceFileLink : undefined}
+			personReferences={personReferences}
 		/>
 	);
 	const fallback = collapse ? (

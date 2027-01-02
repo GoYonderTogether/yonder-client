@@ -52,7 +52,10 @@ export function useFrameBack({
 		if (!liveMeOpen && tabs.backToMainBot()) return;
 		if (live?.tab === "memory") {
 			const source = navigation.currentState();
-			if (source?.fromMemoryFolders || (live.detail[0] === "files" && source?.fromFileLink))
+			if (
+				source?.fromMemoryFolders ||
+				((live.detail[0] === "files" || live.detail[0] === "people") && source?.fromFileLink)
+			)
 				return navigation.returnToSource();
 			const previous = navigation.previous();
 			if (live.detail[0] === "about" && previous?.split(/[?#]/)[0] === "/memory") return navigation.back(previous);

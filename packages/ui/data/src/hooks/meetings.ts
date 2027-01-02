@@ -111,11 +111,23 @@ export function useMeetingSpeaker(id: string) {
 		onSuccess: async ({ speakerLabels }) => {
 			if (!current()) return;
 			await client.cancelQueries({ queryKey });
-			if (current())
+			if (current()) {
 				client.setQueryData<MeetingRecord>(queryKey, (meeting) =>
 					meeting?.id === id ? { ...meeting, speakerLabels } : meeting,
 				);
+				void client.invalidateQueries({ queryKey: keys.meetings.audience(id) });
+			}
 		},
+	});
+}
+
+export function useMeetingAudience(id?: string | null) {
+	const api = useApi();
+	return useQuery({
+		queryKey: keys.meetings.audience(id ?? ""),
+		queryFn: () => api.meetingAudience(id ?? ""),
+		enabled: Boolean(id),
+		staleTime: 30_000,
 	});
 }
 

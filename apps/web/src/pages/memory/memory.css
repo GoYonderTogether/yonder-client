@@ -179,28 +179,19 @@
 .memory-about-document .memory-markdown ol {
 	list-style: decimal;
 }
-.memory-entity-link {
-	display: inline;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--color-accent-text);
-	font: inherit;
-	cursor: pointer;
-}
 .memory-markdown-link {
 	color: var(--color-accent-text);
 	cursor: pointer;
 }
-:is(.memory-entity-link, .memory-place-reference, .memory-markdown-link, .memory-story-link) {
+:is(.memory-place-reference, .memory-markdown-link, .memory-story-link) {
 	text-decoration: none;
 	text-underline-offset: 0.18em;
 }
-:is(.memory-entity-link, .memory-place-reference, .memory-markdown-link, .memory-story-link):active {
+:is(.memory-place-reference, .memory-markdown-link, .memory-story-link):active {
 	text-decoration: underline dashed;
 }
 @media (hover: hover) and (pointer: fine) {
-	:is(.memory-entity-link, .memory-place-reference, .memory-markdown-link, .memory-story-link):hover {
+	:is(.memory-place-reference, .memory-markdown-link, .memory-story-link):hover {
 		text-decoration: underline dashed;
 	}
 }

@@ -9,6 +9,7 @@ import type {
 	LocalConfirmHandoffResponse,
 	Message,
 	MessagePage,
+	MessagePersonReferences,
 	OutwardRequestAction,
 	OutwardRequestCard,
 	QuestionCardActionInput,
@@ -80,6 +81,26 @@ export function conversationEndpoints(client: ApiClient) {
 			signal: AbortSignal,
 		): Promise<{ text: string; startMs: number; reference: string }> {
 			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/recording-quote`, { signal });
+		},
+
+		async conversationPersonReferences(
+			conversationId: string,
+			messageIds: readonly string[],
+			signal?: AbortSignal,
+		): Promise<{ items: MessagePersonReferences[] }> {
+			const unique = [...new Set(messageIds)];
+			if (!unique.length) return { items: [] };
+			const items: MessagePersonReferences[] = [];
+			for (let i = 0; i < unique.length; i += 50) {
+				const params = new URLSearchParams();
+				for (const id of unique.slice(i, i + 50)) params.append("messageId", id);
+				const page = await client.request<{ items: MessagePersonReferences[] }>(
+					`/v1/conversations/${encodeURIComponent(conversationId)}/person-references?${params.toString()}`,
+					signal ? { signal } : {},
+				);
+				items.push(...page.items);
+			}
+			return { items };
 		},
 
 		markConversationRead(conversationId: string, messageId: string): Promise<{ ok: true }> {
