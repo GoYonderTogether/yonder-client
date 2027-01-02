@@ -69,8 +69,8 @@ export function accountEndpoints(client: ApiClient) {
 			return client.request("/v1/me/proactive", { method: "PATCH", body });
 		},
 
-		me(): Promise<MeResponse> {
-			return client.request("/v1/me");
+		me(signal?: AbortSignal): Promise<MeResponse> {
+			return client.request("/v1/me", signal ? { signal } : {});
 		},
 
 		completeOnboarding(skippedSteps: OnboardingStep[] = []): Promise<{ conversationId: string }> {

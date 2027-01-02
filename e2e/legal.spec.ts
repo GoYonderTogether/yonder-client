@@ -27,6 +27,7 @@ test("legal pages open from sign-in and About and return to the original screen"
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.goto("/sign-in");
 
+	const legal = page.locator("[data-native-legal]");
 	const phoneInput = page.locator("#sign-in-phone");
 	await phoneInput.fill(phone.replace("+86", ""));
 	const typedPhone = await phoneInput.inputValue();
@@ -36,8 +37,8 @@ test("legal pages open from sign-in and About and return to the original screen"
 		const link = page.getByRole("link", { name, exact: true });
 		await link.click();
 		await expect(page).toHaveURL(new RegExp(`/${path}$`));
-		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(legal.getByRole("heading", { level: 1, name })).toBeVisible();
+		await legal.getByRole("button", { name: "Back", exact: true }).click();
 		await expect(page).toHaveURL(/\/sign-in$/);
 		await expect(phoneInput).toHaveValue(typedPhone);
 		await expect(link).toBeFocused();
@@ -73,8 +74,8 @@ test("legal pages open from sign-in and About and return to the original screen"
 	for (const [name, path] of legalPages) {
 		await page.getByRole("button", { name, exact: true }).click();
 		await expect(page).toHaveURL(new RegExp(`/${path}$`));
-		await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(legal.getByRole("heading", { level: 1, name })).toBeVisible();
+		await legal.getByRole("button", { name: "Back", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/about$/);
 	}
 });
