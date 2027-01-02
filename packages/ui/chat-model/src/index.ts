@@ -50,6 +50,12 @@ export {
 } from "./question-cards.ts";
 export { emptyRowReason, isAgentCardId, type RowRendering } from "./rendered-row.ts";
 export {
+	formatResourceSelectionLabel,
+	type MessageResourceItem,
+	normalizeMessageResources,
+	resourceFromAttachment,
+} from "./resource-ref.ts";
+export {
 	type FailureTone,
 	isSilentFailure,
 	runFailureText,

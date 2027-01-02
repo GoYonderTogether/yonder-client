@@ -618,6 +618,20 @@ export {
 	REALTIME_PATH,
 } from "./realtime/realtime.ts";
 export type {
+	ResourceAccessScope,
+	ResourceCapability,
+	ResourceDeliveryReceipt,
+	ResourceDeliveryStatus,
+	ResourceFindResult,
+	ResourceHit,
+	ResourceRef,
+	ResourceRelation,
+	ResourceRetentionPolicy,
+	ResourceSelection,
+	ResourceSourceKind,
+	ResourceVersion,
+} from "./resources/resource.ts";
+export type {
 	SaveSkillRequest,
 	SkillDetail,
 	SkillFileResponse,

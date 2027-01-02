@@ -3,8 +3,8 @@ import type { Attachment } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { splitLocalCopyLinks } from "../app/local-chat-copy.ts";
 import { supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
+import { deduplicateAttachments, resolveMessageResources } from "../lib/message-resources.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";
 import { useOpenAttachmentDetail } from "../preview/attachment-detail.tsx";
@@ -157,16 +157,7 @@ function MessageAttachment({
 
 /** Leave the canonical body intact for quoting, forwarding and retry. */
 export function localMessageFiles(message: CachedMessage, personId: string | undefined) {
-	if (
-		message.senderKind !== "person" ||
-		!personId ||
-		message.senderId !== personId ||
-		message.questionCard ||
-		message.options?.length ||
-		!message.body
-	)
-		return;
-	return splitLocalCopyLinks(message.body);
+	return resolveMessageResources(message, personId).local;
 }
 
 type MessageAttachmentsProps = {
@@ -181,10 +172,11 @@ type MessageAttachmentsProps = {
 };
 
 export function MessageAttachments({ local, ...props }: MessageAttachmentsProps) {
+	const attachments = deduplicateAttachments(props.attachments);
 	return (
 		<>
 			{local && <LocalMessageAttachments files={local.files} pending={Boolean(props.pending)} />}
-			{props.attachments.length > 0 && <UploadedAttachments {...props} />}
+			{attachments.length > 0 && <UploadedAttachments {...props} attachments={attachments} />}
 		</>
 	);
 }
