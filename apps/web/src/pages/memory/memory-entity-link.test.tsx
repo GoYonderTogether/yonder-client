@@ -71,10 +71,10 @@ test("only a well-formed entity target is an entity link", () => {
 	expect(entityIdOf("/people/刀哥.md")).toBeNull();
 });
 
-test("without a profile the link's own words stay, and nothing is clickable", () => {
+test("without a profile page the link still opens the standalone person detail route", () => {
 	show(<EntityLink id="ent_0123456789ABCDEFGHJKMNPQRS" text="刀哥" />);
-	expect(screen.getByText("刀哥")).toBeVisible();
-	expect(screen.queryByRole("button")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Open 刀哥" }));
+	expect(path).toBe("/memory/people/ent_0123456789ABCDEFGHJKMNPQRS");
 });
 
 test("entity links display the current canonical name after a rename", () => {

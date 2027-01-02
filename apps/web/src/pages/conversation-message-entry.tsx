@@ -7,7 +7,7 @@ import {
 	voicePresentation,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import type { ConversationMember } from "@yonder/protocol";
+import type { ConversationMember, PersonTextReference } from "@yonder/protocol";
 import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
@@ -56,6 +56,7 @@ export interface MessageEntryProps {
 	optionReply?: CachedMessage | undefined;
 	personId?: string | undefined;
 	deviceFiles?: boolean;
+	personReferences?: readonly PersonTextReference[] | undefined;
 	getMenuRows?: () => readonly MessageMenuItem[];
 	onMenu?: (target: MessageMenuTarget) => void;
 }
@@ -80,6 +81,7 @@ export function MessageEntry({
 	optionReply,
 	personId,
 	deviceFiles = false,
+	personReferences,
 	getMenuRows,
 	onMenu,
 }: MessageEntryProps) {
@@ -268,6 +270,7 @@ export function MessageEntry({
 							sharedConversation={sharedConversation}
 							sourceMessages={sourceMessages}
 							deviceFiles={deviceFiles}
+							personReferences={personReferences}
 							collapse
 						/>
 					) : (
@@ -372,6 +375,7 @@ export function MessageEntry({
 						sharedConversation={sharedConversation}
 						sourceMessages={sourceMessages}
 						deviceFiles={deviceFiles}
+						personReferences={personReferences}
 					/>
 				</MessageFullscreenReader>
 			) : null}

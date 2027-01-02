@@ -8,7 +8,9 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { useMediaBlob } from "../../preview/use-media-blob.ts";
+import { PersonLinkedText } from "../person-linked-text.tsx";
 import { sourceApps } from "../source-tag.tsx";
+import { EntityLink, PersonLinkNavigationContext } from "./memory-entity-link.tsx";
 import { ChatDrawer } from "./timeline/timeline-drawer.tsx";
 import "../source-tag.css";
 
@@ -192,12 +194,31 @@ function RecordParticipants({ record, onOpen }: { record: CustomRecordView; onOp
 	return (
 		<>
 			{thread ? (
-				<Button variant="link" onClick={() => onOpen({ threadId: thread.id, source: record.source })}>
-					{identity(thread)}
-					<span className="truncate">{thread.name}</span>
-				</Button>
+				record.threadEntityId ? (
+					<span className="inline-flex min-w-0 items-center gap-1">
+						{identity(thread)}
+						<EntityLink id={record.threadEntityId} text={thread.name} preferText />
+					</span>
+				) : (
+					<Button variant="link" onClick={() => onOpen({ threadId: thread.id, source: record.source })}>
+						{identity(thread)}
+						<span className="truncate">{thread.name}</span>
+					</Button>
+				)
 			) : null}
-			{sender ? (
+			{sender && (!sameLabel || (record.senderEntityId && record.senderEntityId !== record.threadEntityId)) ? (
+				record.senderEntityId ? (
+					<span className="inline-flex min-w-0 items-center gap-1">
+						{!sameLabel && identity(sender)}
+						<EntityLink id={record.senderEntityId} text={sender.name} preferText />
+					</span>
+				) : (
+					<Button variant="link" onClick={() => onOpen({ senderId: sender.id })}>
+						{!sameLabel && identity(sender)}
+						<span className="truncate">{sameLabel ? t("memory.recordBySender") : sender.name}</span>
+					</Button>
+				)
+			) : sender ? (
 				<Button variant="link" onClick={() => onOpen({ senderId: sender.id })}>
 					{!sameLabel && identity(sender)}
 					<span className="truncate">{sameLabel ? t("memory.recordBySender") : sender.name}</span>
@@ -251,7 +272,9 @@ export function ConnectorMessage({ eventId, source, threadId }: { eventId: strin
 				<RecordParticipants record={record} onOpen={setScope} />
 				{who && (!record.context.sender || record.direction === "outgoing") ? <span>{who}</span> : null}
 			</div>
-			<p>{record.text}</p>
+			<p>
+				<PersonLinkedText text={record.text} />
+			</p>
 			{record.context.link ? <LinkPreview link={record.context.link} open /> : null}
 			{scope ? <RecordDrawer eventId={eventId} initialScope={scope} onClose={() => setScope(undefined)} /> : null}
 		</>
@@ -359,38 +382,42 @@ function RecordDrawer({
 		</div>
 	);
 	return (
-		<ChatDrawer
-			title={first ? labels(first).label : t("memory.sources")}
-			onClose={onClose}
-			footer={footer}
-			anchor={thread?.latest ? "" : selected}
-			icon={first ? <RecordIcon brand={first.brand} title={labels(first).brand} /> : null}
-			lines={records.map((r) => ({
-				id: r.eventId,
-				who: labels(r).who || labels(r).brand,
-				self: r.direction === "outgoing",
-				avatar: identity(r.context.sender),
-				at: stamp.format(new Date(r.occurredAt)),
-				text: (
-					<>
-						<span className="whitespace-pre-wrap">{r.text}</span>
-						{r.context.link ? <LinkPreview link={r.context.link} open /> : null}
-					</>
-				),
-				action:
-					scope && (!thread || thread.latest || r.eventId !== selected) ? (
-						<Button
-							className="tl-line-original"
-							variant="link"
-							onClick={() => {
-								setSelected(r.eventId);
-								setScope(undefined);
-							}}
-						>
-							{t("memory.recordOpen")}
-						</Button>
-					) : null,
-			}))}
-		/>
+		<PersonLinkNavigationContext.Provider value={{ onBeforeNavigate: onClose }}>
+			<ChatDrawer
+				title={first ? labels(first).label : t("memory.sources")}
+				onClose={onClose}
+				footer={footer}
+				anchor={thread?.latest ? "" : selected}
+				icon={first ? <RecordIcon brand={first.brand} title={labels(first).brand} /> : null}
+				lines={records.map((r) => ({
+					id: r.eventId,
+					who: labels(r).who || labels(r).brand,
+					self: r.direction === "outgoing",
+					avatar: identity(r.context.sender),
+					at: stamp.format(new Date(r.occurredAt)),
+					text: (
+						<>
+							<span className="whitespace-pre-wrap">
+								<PersonLinkedText text={r.text} />
+							</span>
+							{r.context.link ? <LinkPreview link={r.context.link} open /> : null}
+						</>
+					),
+					action:
+						scope && (!thread || thread.latest || r.eventId !== selected) ? (
+							<Button
+								className="tl-line-original"
+								variant="link"
+								onClick={() => {
+									setSelected(r.eventId);
+									setScope(undefined);
+								}}
+							>
+								{t("memory.recordOpen")}
+							</Button>
+						) : null,
+				}))}
+			/>
+		</PersonLinkNavigationContext.Provider>
 	);
 }

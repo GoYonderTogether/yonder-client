@@ -1,0 +1,27 @@
+.memory-entity-link {
+	display: inline;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent-text);
+	font: inherit;
+	cursor: pointer;
+	text-decoration: none;
+	text-underline-offset: 0.18em;
+}
+.memory-entity-link[data-person-state="suggested"] {
+	text-decoration: underline dashed;
+	text-decoration-color: var(--color-border-strong);
+}
+.memory-entity-link[data-person-state="confirmed"] {
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, var(--color-accent-text) 45%, transparent);
+}
+.memory-entity-link:active {
+	text-decoration: underline dashed;
+}
+@media (hover: hover) and (pointer: fine) {
+	.memory-entity-link:hover {
+		text-decoration: underline dashed;
+	}
+}

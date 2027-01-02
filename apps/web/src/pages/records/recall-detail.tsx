@@ -5,6 +5,7 @@ import { memoryFormat } from "../memory/memory-format.ts";
 import { ConnectorMessage } from "../memory/record-source.tsx";
 import { MessageContent } from "../message-content.tsx";
 import { messagePreview } from "../message-preview.ts";
+import { PersonLinkedText } from "../person-linked-text.tsx";
 import { MapAction } from "./recall-map.tsx";
 import { RecordMedia } from "./recall-media.tsx";
 import { dayOf, isConnectorThread, type OpenRecord, periodLabel, sourceLabel } from "./recall-model.ts";
@@ -96,8 +97,12 @@ export function RecallDetail({
 						<div className="whitespace-pre-wrap wrap-anywhere">
 							<RecordInline text={content} />
 						</div>
-					) : (
+					) : /(?:^#{1,6} |\*\*|^[-*] |`|\[[^\]]+\]\([^)]+\))/m.test(content) ? (
 						<MessageContent body={content} enableReferences fromPerson={note || r.kind === "message"} />
+					) : (
+						<div className="whitespace-pre-wrap wrap-anywhere">
+							<PersonLinkedText text={content} />
+						</div>
 					)}
 				</div>
 			)}

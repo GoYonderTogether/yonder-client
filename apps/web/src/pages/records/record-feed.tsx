@@ -9,6 +9,7 @@ import { Link } from "react-router";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
 import { revealPageOnce } from "../../app/page-reveal.ts";
 import { useAppNotice } from "../../features/shared/notice.tsx";
+import { PersonLinkedText } from "../person-linked-text.tsx";
 import { useLongPress } from "../use-long-press.ts";
 import { RecordMedia } from "./recall-media.tsx";
 import { type OpenRecord, sourceLabel } from "./recall-model.ts";
@@ -124,7 +125,7 @@ function Entry({
 			</header>
 			{body && (
 				<div ref={caption} className="record-caption" data-expanded={expanded || undefined}>
-					{note ? <RecordInline text={body} /> : body}
+					{note ? <RecordInline text={body} /> : <PersonLinkedText text={body} />}
 				</div>
 			)}
 			{items && (
