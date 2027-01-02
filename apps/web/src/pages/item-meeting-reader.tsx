@@ -27,6 +27,7 @@ import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.ts
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingSpeaker } from "./item-meeting-speaker.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
+import { MeetingAudiencePeople, MeetingPersonScope, MeetingTranscriptText } from "./meeting-people.tsx";
 import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
@@ -150,13 +151,11 @@ function TranscriptParagraph({
 					const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
 					let anchor = startMs;
 					let anchorText = sentences[0]?.text ?? text;
-					if (
-						range &&
-						!range.collapsed &&
-						range.startContainer === content.current?.firstChild &&
-						range.endContainer === range.startContainer
-					) {
-						let offset = range.startOffset + range.toString().length - range.toString().trimStart().length;
+					if (range && !range.collapsed && content.current?.contains(range.startContainer)) {
+						const prefix = document.createRange();
+						prefix.setStart(content.current, 0);
+						prefix.setEnd(range.startContainer, range.startOffset);
+						let offset = prefix.toString().length + range.toString().length - range.toString().trimStart().length;
 						for (const sentence of sentences) {
 							if (offset < sentence.text.length) {
 								anchor = sentence.startMs ?? startMs;
@@ -227,7 +226,7 @@ function TranscriptParagraph({
 				</div>
 			) : null}
 			<p ref={content} {...handlers} className="select-text whitespace-pre-wrap wrap-anywhere">
-				{text}
+				<MeetingTranscriptText text={text} />
 			</p>
 			{menu && <MessageMenu target={menu} onClose={() => setMenu(null)} />}
 		</div>
@@ -325,32 +324,34 @@ export function MeetingReader({
 				if (!event.currentTarget.querySelector(".photo-viewer")) onOpen(null);
 			}}
 		>
-			<MeetingReading
-				canForwardMinutes
-				onForwardingChange={setForwarding}
-				merge={merge}
-				meeting={meeting}
-				mode={mode}
-				source={source}
-				onRead={onOpen}
-				onRetry={onRetry}
-				retrying={retrying}
-				header={
-					<>
-						<h2 id={heading} className="min-w-0 flex-1 truncate text-h3 font-semibold">
-							{title}
-						</h2>
-						<button
-							type="button"
-							aria-label={t("app.close")}
-							className="flex size-[var(--control-md)] shrink-0 items-center justify-center rounded-[var(--radius-full)] hover:bg-[var(--color-bg-hover)]"
-							onClick={() => onOpen(null)}
-						>
-							<X size={20} aria-hidden="true" />
-						</button>
-					</>
-				}
-			/>
+			<MeetingPersonScope onClose={() => onOpen(null)}>
+				<MeetingReading
+					canForwardMinutes
+					onForwardingChange={setForwarding}
+					merge={merge}
+					meeting={meeting}
+					mode={mode}
+					source={source}
+					onRead={onOpen}
+					onRetry={onRetry}
+					retrying={retrying}
+					header={
+						<>
+							<h2 id={heading} className="min-w-0 flex-1 truncate text-h3 font-semibold">
+								{title}
+							</h2>
+							<button
+								type="button"
+								aria-label={t("app.close")}
+								className="flex size-[var(--control-md)] shrink-0 items-center justify-center rounded-[var(--radius-full)] hover:bg-[var(--color-bg-hover)]"
+								onClick={() => onOpen(null)}
+							>
+								<X size={20} aria-hidden="true" />
+							</button>
+						</>
+					}
+				/>
+			</MeetingPersonScope>
 		</dialog>
 	);
 }
@@ -737,6 +738,9 @@ export function MeetingReading({
 						</div>
 					</div>
 				) : null}
+				<div className="col-span-full empty:hidden">
+					<MeetingAudiencePeople id={meeting.id} />
+				</div>
 				{(!timeline || topics || summary) && (
 					<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
 						<Segmented

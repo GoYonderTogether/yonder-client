@@ -50,6 +50,7 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/memory/timeline", layer: "detail", tab: "memory" },
 	{ path: "/memory/g/:group", layer: "detail", tab: "memory" },
 	{ path: "/memory/files/:path", layer: "detail", tab: "memory" },
+	{ path: "/memory/people/:entityId", layer: "detail", tab: "memory" },
 	{ path: "/tasks", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/scheduled", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/:taskId", layer: "detail", tab: "tasks" },

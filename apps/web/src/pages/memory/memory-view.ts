@@ -10,7 +10,8 @@ export type MemoryView =
 	| { kind: "timeline" }
 	| { kind: "about" }
 	| { kind: "group"; group: string; directory?: string }
-	| { kind: "file"; path: string };
+	| { kind: "file"; path: string }
+	| { kind: "person"; entityId: string };
 
 export const ABOUT_PATHS = ["/me/impression.md", "/me/recent.md", "/me/profile.md"] as const;
 export const MEMORY_ABOUT_PATH = "/memory/about";
@@ -27,6 +28,7 @@ export function readMemoryView(selection: string | null, sub: string | null): Me
 		if (group) return { kind: "group", group, ...(folders.length ? { directory: folders.join("/") } : {}) };
 	}
 	if (selection === "files" && sub) return { kind: "file", path: sub };
+	if (selection === "people" && sub) return { kind: "person", entityId: sub };
 	return { kind: "home" };
 }
 
@@ -111,6 +113,7 @@ export function archivedEntries(files: readonly MemoryFileSummary[]): {
 
 export const memoryGroupRoute = (group: string) => `/memory/g/${encodeURIComponent(group)}`;
 export const memoryFileRoute = (path: string) => `/memory/files/${encodeURIComponent(path)}`;
+export const memoryPersonRoute = (entityId: string) => `/memory/people/${encodeURIComponent(entityId)}`;
 export const memoryFolderRoute = (group: string, directory: string) => memoryGroupRoute(`${group}/${directory}`);
 
 export function memoryFileParent(path: string): string {
@@ -125,6 +128,7 @@ export function memoryFileParent(path: string): string {
 /** Direct links, app Back and Escape follow the visible directory levels. */
 export function memoryDetailParent([selection, value]: readonly string[]): string {
 	if (selection === "files" && value) return memoryFileParent(value);
+	if (selection === "people" && value) return memoryGroupRoute("people");
 	const separator = selection === "g" && value ? value.lastIndexOf("/") : -1;
 	return separator >= 0 && value ? memoryGroupRoute(value.slice(0, separator)) : "/memory";
 }

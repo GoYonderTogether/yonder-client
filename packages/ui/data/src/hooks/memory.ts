@@ -1,5 +1,5 @@
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AnswerMemoryQuestionRequest, MeResponse } from "@yonder/protocol";
+import type { AnswerMemoryQuestionRequest, EntityContactKind, MeResponse, PersonLinkDecision } from "@yonder/protocol";
 import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
@@ -117,6 +117,43 @@ export function useEntityProfile(id?: string | null) {
 		queryKey: keys.memory.entity(id ?? ""),
 		queryFn: id ? () => api.entity(id) : skipToken,
 		staleTime: 60_000,
+	});
+}
+
+export function usePeopleDirectory(query = "", enabled = true) {
+	const api = useApi();
+	const normalized = query.trim();
+	return useQuery({
+		queryKey: keys.memory.people(normalized),
+		queryFn: enabled ? () => api.people(normalized) : skipToken,
+		staleTime: 60_000,
+	});
+}
+
+export function useEntityIdentity(id?: string | null, reveal?: EntityContactKind) {
+	const api = useApi();
+	return useQuery({
+		queryKey: keys.memory.entityIdentity(id ?? "", reveal),
+		queryFn: id ? () => api.entityIdentity(id, reveal) : skipToken,
+		staleTime: reveal ? 0 : 30_000,
+	});
+}
+
+export function useUpdateEntityLink(entityId: string) {
+	const api = useApi();
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: (decision: PersonLinkDecision) => api.updateEntityLink(entityId, decision),
+		onSuccess: (updated) => {
+			client.setQueryData(keys.memory.entityIdentity(entityId, undefined), updated);
+			void Promise.all([
+				client.invalidateQueries({ queryKey: keys.memory.entityIdentityRoot(entityId) }),
+				client.invalidateQueries({ queryKey: keys.memory.entity(entityId) }),
+				client.invalidateQueries({ queryKey: keys.memory.peopleRoot() }),
+				client.invalidateQueries({ queryKey: keys.messages.personReferencesRoot() }),
+				client.invalidateQueries({ queryKey: keys.meetings.all() }),
+			]);
+		},
 	});
 }
 

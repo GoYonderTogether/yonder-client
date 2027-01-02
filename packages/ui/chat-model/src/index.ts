@@ -66,7 +66,7 @@ export function displayBody(message: { body: string | null; delegatedByBot?: Mes
 	return message.delegatedByBot && message.body ? message.body.replace(/^\[AI 代发\]\n/, "") : message.body;
 }
 
-import { emptyRowReason, type RowRendering } from "./rendered-row.ts";
+import { emptyRowReason, isCardAnswer, questionReceipts, type RowRendering } from "./rendered-row.ts";
 
 /** Preserve a newer server message and an already received run when a snapshot omits it. */
 export function mergeMessage<T extends Message>(old: T, incoming: T): T {
@@ -207,9 +207,10 @@ export function groupMessages<T extends Message>(
 	rendering: RowRendering = {},
 ) {
 	const blocks: MessageBlock<T>[] = [];
+	const receipts = questionReceipts(items, rendering);
 	let previous: Date | undefined;
 	for (const item of items) {
-		if (emptyRowReason(item, rendering)) continue;
+		if (emptyRowReason(item, rendering) || isCardAnswer(item, receipts, rendering)) continue;
 		const at = new Date(item.createdAt);
 		const milliseconds = at.getTime();
 		if (Number.isFinite(milliseconds)) {

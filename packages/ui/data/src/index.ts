@@ -92,12 +92,14 @@ export {
 	meetingAccessLost,
 	useMeeting,
 	useMeetingActions,
+	useMeetingAudience,
 	useMeetingOfflineMerge,
 	useMeetingSpeaker,
 	useMeetings,
 } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {
+	useEntityIdentity,
 	useEntityProfile,
 	useMemoryActions,
 	useMemoryDays,
@@ -106,11 +108,14 @@ export {
 	useMemoryFileRevisions,
 	useMemoryFiles,
 	useMemoryFolders,
+	usePeopleDirectory,
+	useUpdateEntityLink,
 } from "./hooks/memory.ts";
 export { useDeleteMessage, useForwardMessage, useMessageFeedback, useRecallMessage } from "./hooks/message-actions.ts";
 export type { ModelChoice } from "./hooks/model-choices.ts";
 export { defaultChoiceId, findModelChoice, modelChoices, orderedModelIds } from "./hooks/model-choices.ts";
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
+export { useConversationPersonReferences } from "./hooks/person-references.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
 export {
 	useModelPolicy,

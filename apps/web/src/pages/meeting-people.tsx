@@ -1,16 +1,83 @@
 import type { MeetingRecord } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
-import { useMeeting } from "@yonder/ui-data";
+import { useMeeting, useMeetingAudience } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import { UserRound } from "lucide-react";
-import { lazy, Suspense, useId } from "react";
+import { lazy, type ReactNode, Suspense, useId } from "react";
 import { useTranslation } from "react-i18next";
+import { EntityLink, PersonLinkNavigationContext } from "./memory/memory-entity-link.tsx";
 import { MemoryLoading } from "./memory/memory-status.tsx";
+import { PersonLinkedText } from "./person-linked-text.tsx";
 import { EarlierEvidence } from "./reference-history.tsx";
 
 const MeetingEntry = lazy(() => import("./meeting-entry.tsx"));
 
 type People = NonNullable<MeetingRecord["relatedPeople"]>;
+
+export function MeetingPersonScope({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+	return (
+		<PersonLinkNavigationContext.Provider value={{ onBeforeNavigate: onClose }}>
+			{children}
+		</PersonLinkNavigationContext.Provider>
+	);
+}
+
+export function MeetingTranscriptText({ text }: { text: string }) {
+	return <PersonLinkedText text={text} />;
+}
+
+/** Compact clickable strip of confirmed speakers and mentioned people from the meeting audience. */
+export function MeetingAudiencePeople({ id }: { id: string }) {
+	const { t } = useTranslation();
+	const audience = useMeetingAudience(id).data;
+	if (!audience) return null;
+	const people = [...audience.selected, ...audience.pending];
+	const seenSpeakers = new Set<string>();
+	const seenMentioned = new Set<string>();
+	const speakers = people.filter((p): p is typeof p & { entityId: string } => {
+		if (!p.entityId || !p.roles.some((r) => r === "speaker" || r === "attended") || seenSpeakers.has(p.entityId))
+			return false;
+		seenSpeakers.add(p.entityId);
+		return true;
+	});
+	const mentioned = people.filter((p): p is typeof p & { entityId: string } => {
+		if (!p.entityId || !p.roles.includes("mentioned") || seenSpeakers.has(p.entityId) || seenMentioned.has(p.entityId))
+			return false;
+		seenMentioned.add(p.entityId);
+		return true;
+	});
+	if (!speakers.length && !mentioned.length) return null;
+	return (
+		<div className="flex flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
+			{speakers.length > 0 ? (
+				<span className="inline-flex flex-wrap items-center gap-[var(--spacing-2)]">
+					<span>{t("meetingRecorder.audienceSpeakers")}:</span>
+					{speakers.map((person) => (
+						<EntityLink
+							key={person.entityId}
+							id={person.entityId}
+							text={person.name}
+							state={audience.selected.includes(person) ? "confirmed" : "suggested"}
+						/>
+					))}
+				</span>
+			) : null}
+			{mentioned.length > 0 ? (
+				<span className="inline-flex flex-wrap items-center gap-[var(--spacing-2)]">
+					<span>{t("meetingRecorder.audienceMentioned")}:</span>
+					{mentioned.map((person) => (
+						<EntityLink
+							key={person.entityId}
+							id={person.entityId}
+							text={person.name}
+							state={audience.selected.includes(person) ? "confirmed" : "suggested"}
+						/>
+					))}
+				</span>
+			) : null}
+		</div>
+	);
+}
 
 /** These are links from the recording's timeline entries, never identities inferred from speaker numbers. */
 export function MeetingPeople({ id, people }: { id: string; people: People }) {
@@ -80,7 +147,10 @@ function RelatedEntries({ id, personId }: { id: string; personId: string }) {
 		));
 	return (
 		<div className="p-[var(--spacing-4)]">
-			<h1 className="pb-[var(--spacing-4)] text-h1 font-semibold wrap-anywhere">{person.name}</h1>
+			<div className="flex flex-wrap items-baseline justify-between gap-[var(--spacing-2)] pb-[var(--spacing-4)]">
+				<h1 className="text-h1 font-semibold wrap-anywhere">{person.name}</h1>
+				<EntityLink id={personId} text={t("meetingRecorder.openPersonProfile")} state="confirmed" />
+			</div>
 			<ListGroup title={t("meetingRecorder.relatedEntries")} appearance="plain">
 				{rows(person.entries.slice(0, 8))}
 				{person.entries.length > 8 ? (

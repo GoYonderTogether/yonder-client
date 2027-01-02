@@ -1,6 +1,7 @@
 import type {
 	AnswerMemoryQuestionRequest,
 	CustomRecordView,
+	EntityContactKind,
 	EntityProfile,
 	MemoryDayPage,
 	MemoryEntry,
@@ -11,6 +12,9 @@ import type {
 	MemoryOrganizationResponse,
 	MoveMemoryFileRequest,
 	OwnerUnderstandingResponse,
+	PersonIdentity,
+	PersonLinkDecision,
+	PersonSummary,
 	RevertMemoryFileRequest,
 	ReviewMemoryOrganizationRequest,
 	UpdateMemoryFileProtectionRequest,
@@ -114,6 +118,17 @@ export function memoryEndpoints(client: ApiClient) {
 		 */
 		entity(id: string): Promise<EntityProfile> {
 			return client.request(`/v1/entities/${encodeURIComponent(id)}`);
+		},
+		people(query = ""): Promise<{ people: PersonSummary[] }> {
+			const search = query.trim() ? `?query=${encodeURIComponent(query.trim())}` : "";
+			return client.request(`/v1/people${search}`);
+		},
+		entityIdentity(id: string, reveal?: EntityContactKind): Promise<PersonIdentity> {
+			const search = reveal ? `?contacts=${encodeURIComponent(reveal)}` : "";
+			return client.request(`/v1/entities/${encodeURIComponent(id)}/identity${search}`);
+		},
+		updateEntityLink(id: string, body: PersonLinkDecision): Promise<PersonIdentity> {
+			return client.request(`/v1/entities/${encodeURIComponent(id)}/links`, { body });
 		},
 	};
 }
