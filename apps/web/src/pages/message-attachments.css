@@ -1,11 +1,11 @@
 /* Keep the button and the stack outline on the image edges, including tall posters. */
 .message-attachment:has(> .message-attachment-media):not(:where(.recall-grid-photos *)) {
-	max-width: min(100%, calc(var(--control-md) * 6));
+	max-width: min(100%, var(--message-media-limit));
 }
 :where(.message-attachments) img.message-attachment-image {
 	width: auto;
 	height: auto;
-	max-height: calc(var(--control-md) * 8);
+	max-height: var(--message-media-limit);
 }
 /* Separate the keyboard outline from media of any color without changing the tile size. */
 .message-attachment-media:focus-visible::after {
@@ -41,7 +41,7 @@
 	--image-stack-gap: var(--spacing-2);
 	--image-stack-toggle-width: calc(var(--control-md) * 2 + var(--spacing-1));
 	--image-stack-side: calc(var(--image-stack-toggle-width) + var(--image-stack-gap) + var(--image-stack-peek));
-	max-width: min(100%, calc(var(--control-md) * 6 + var(--image-stack-side)));
+	width: min(100%, calc(var(--message-media-limit) + var(--image-stack-side)));
 }
 
 .message-image-stack {

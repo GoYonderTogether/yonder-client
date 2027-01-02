@@ -380,6 +380,7 @@
 }
 
 .message-attachments {
+	--message-media-limit: calc(var(--control-md) * 4);
 	display: flex;
 	max-width: 100%;
 	flex-direction: column;
@@ -397,7 +398,7 @@
 .message-attachment-image {
 	display: block;
 	max-width: 100%;
-	width: calc(var(--control-md) * 6);
+	width: var(--message-media-limit, calc(var(--control-md) * 6));
 	height: calc(var(--control-md) * 4);
 	object-fit: contain;
 	border-radius: inherit;
