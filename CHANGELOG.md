@@ -2,6 +2,74 @@
 
 ## [Unreleased]
 
+## [0.3.27010202] - 2027-01-02
+
+### Fixed
+
+- mobile：为跨端网页媒体代理声明 hyper-util 直接依赖
+
+## [0.3.27010201] - 2027-01-02
+
+### Added
+
+- headless：明确授权后注册本机读取并按命令回传原件，撤权与断线终止传输
+- connectors：设备端核对私有来源授权并透传来源角色
+- connectors：允许设备回传自建来源已授权的记录范围
+- protocol：标注桌面结果摘录前的原始长度
+- records：将稳定来源范围绑定到授权并核对原始消息版本
+- protocol：允许任务浏览器校验原配置未切换
+- protocol：协商设备端模型流空闲期限并标注传输故障
+- chat：分开读取主人私有人物引用与原消息
+- meetings：定义发言纠正和分角色的只读会议名单
+- connectors：将来源人物角色和标识范围纳入私有记录授权
+- people：定义个人目录、受限联系方式和来源更正契约
+- chat：手机主聊扣点后在设置齿轮旁短暂显示总可用点数
+- quota：在我的额度区分每日赠送余额和今日实际用量
+- native：桌面及移动应用改名小未，保持原有安装标识与升级地址
+- client：小程序和命令行客户端使用小未名称
+- client：将各端共用界面、安装入口和分享卡的应用名统一为小未
+- chat：give one light haptic for incoming messages in the active mobile chat
+
+### Changed
+
+- people：移除仅供新界面使用的消息标注和原件版本类型
+- chat：移除顶部进行中事项弹窗并复用头像状态入口
+- records：将记录页分为重点和全部记录并统一标记文案
+- navigation：统一四页分工、跟进状态和联系人分段
+- records：统一常看卡片和引用操作并保留回看路径
+- chat：录音整理稿、进度与交付物复用聊天正文和长文展开
+- chat：use the assistant portrait and lighter shared icons for citations
+- chat：助理动态按状态分组，事项统一在聊天中阅读和回复
+- client：移除消息渠道与用户侧技能管理、阅读和聊天入口
+
+### Fixed
+
+- headless：文件分页与检索遵守版本约定，删除核对原件且恢复不覆盖
+- headless：编辑前复核原件版本并以同目录临时文件替换，避免中断截断正文
+- items：已授权订阅复用设备通道，分清本机文字与云端事项
+- desktop：协商后按读取进度维持原生模型流并精简长正文回显
+- headless：读取与原件回传共用有界文件快照，拒绝替换和特殊文件
+- desktop：保留本机中断半稿和继续所需历史，切换订阅账号前确认
+- browser：恢复时复核浏览器配置和登录模式，区分启动断连
+- desktop：协商模型流期限，顺序发送完整事件与唯一终态
+- headless：按进度维护模型流并定时排空有界分片
+- items：交接本机回答时说明省略范围并遵守旧记录的分享选择
+- headless：独占新建文件，避免并发覆盖已有草稿
+- shell：让记录按钮独立悬浮并按页面分段恢复滚动位置
+- chat：分开保存主聊天与每个事项的侧栏和草稿
+- chat：distinguish connector citations by source and original excerpt
+- media：导出文件使用小未前缀并继续接受原有文件名
+- chat：clarify Bot Markdown headings and fit short tables on phones
+- apple：distinguish assistant recipients and align permission text
+- ui：name personal assistants consistently in settings, chats and profiles
+- protocol：align assistant settings labels with the app
+- chat：follow new messages until interrupted and jump to unread messages without losing position
+- chat：preserve a collapsed reply across immediate reopen
+- chat：keep streamed Bot replies open and remember reading choices
+- client：recover browser navigate disconnects & extract SPA page metadata
+- client：isolate per-file/ignore read errors in mixed-dir grep
+- client：unify web_read proxy/fake-ip & browser reconnect (1231 P0)
+
 ## [0.3.26123102] - 2026-12-31
 
 ## [0.3.26123101] - 2026-12-31

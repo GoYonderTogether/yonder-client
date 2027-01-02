@@ -28,6 +28,7 @@ test("explicit source links and replies survive, neighboring messages and recall
 	const visible = relatedMessages(item, history);
 	expect(visible.map((m) => m.id)).toEqual(["1", "3", "4"]);
 	expect(focusAnchor(item, main, visible)?.id).toBe("4");
+	expect(focusAnchor({ ...item, archived: true }, main, visible)).toBeUndefined();
 	expect(focusAnchor({ ...item, botMemberId: "other" }, main, visible)).toBeUndefined();
 	expect(focusAnchor(item, main, [row("3", { conversationId: "private" })])).toBeUndefined();
 });

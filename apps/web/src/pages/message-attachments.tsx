@@ -15,6 +15,7 @@ import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
 import { useAttachmentRevoked } from "../preview/use-media-blob.ts";
 import { AttachmentFolder } from "./attachment-folder.tsx";
+import { useAttachmentTransfer } from "./attachment-transfer.ts";
 import { LocalMessageAttachments } from "./local-message-attachments.tsx";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import {
@@ -96,6 +97,19 @@ function MessageAttachment({
 	const original = useAttachmentBlob(attachment);
 	const thumbnail = useAttachmentBlob(attachment, "thumb");
 	const { load } = original;
+	const labels = usePreviewTranslation();
+	const transfer = useAttachmentTransfer(attachment, original);
+	const [missing, setMissing] = useState(false);
+	const desktop = supportsImagePreviewDownload();
+	const expired = !!(attachment.expiredAt || thumbnail.expired || original.expired);
+	const status =
+		transfer.progress !== undefined
+			? labels("downloading") + (transfer.progress ? ` · ${transfer.progress}%` : "")
+			: desktop && expired
+				? labels("fileExpired")
+				: missing
+					? labels("missingCopy")
+					: detail;
 	const downloadLabel = t("landingPage.nav.download");
 	const card = useRef<HTMLDivElement>(null);
 	const visible = useTileVisible(card, hidden);
@@ -136,21 +150,30 @@ function MessageAttachment({
 	return (
 		<AttachmentTile as="div" elementRef={card} id={attachment.id}>
 			<AttachmentButton
-				detail={detail}
+				detail={status}
 				attachment={attachment}
 				media={media}
 				url={url}
 				visual={visual}
-				original={original}
+				original={transfer.progress === undefined ? original : { ...original, loading: false }}
 				pending={pending}
 				onOpen={() => onOpen(attachment)}
 				expanded={kind === "audio" || kind === "unsupported" ? Boolean(inline) : undefined}
 			/>
-			{(attachment.expiredAt || visual.expired || original.expired) && (
+			{expired && (!desktop || media) && (
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("me.quota.membership.cloudExpired")}</p>
 			)}
 			{inline}
-			{!pending && !hidden && supportsImagePreviewDownload() && <AttachmentFolder card={card} target={attachment} />}
+			{!pending && !hidden && desktop && (
+				<AttachmentFolder
+					card={card}
+					target={attachment}
+					owner={original.owner}
+					transfer={transfer}
+					expired={expired}
+					onMissing={setMissing}
+				/>
+			)}
 		</AttachmentTile>
 	);
 }

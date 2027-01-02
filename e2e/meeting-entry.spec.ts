@@ -1,7 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { MeetingRecord, MemoryDayPage } from "@yonder/protocol";
 import { day, entry } from "../apps/web/src/pages/memory/memory-timeline-fixture.ts";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
 
 const parent = entry("night", "note", "夜间观测", {
 	at: "2026-11-21T23:00:00+08:00",
@@ -94,6 +94,7 @@ async function openPerson(page: Page, pageDays = days.items) {
 		meeting: { id: recording.id, title: recording.title, status: "completed" as const },
 	};
 	await isolateChat(page, { items: [card] });
+	await recordingTask(page, recording);
 	await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 	await page.route("**/v1/attachments/timetable/content", (route) =>
 		route.fulfill({ contentType: "text/plain; charset=utf-8", body: "00:45." }),
@@ -117,6 +118,10 @@ async function openPerson(page: Page, pageDays = days.items) {
 	});
 	await page.goto(`/messages/${conversation.id}`);
 	await page.locator(`[data-message-id="${card.id}"]`).getByRole("button").click();
+	await page
+		.locator("[data-item-recording]")
+		.getByRole("button", { name: /查看录音笔记/ })
+		.click();
 	await page.getByRole("button", { name: person.name }).click();
 	const pane = page.locator('[data-page-layer="side"], [data-detail-pane]').last();
 	await expect(pane.getByText(child.title)).toBeVisible();

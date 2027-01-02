@@ -5,6 +5,7 @@ import { Hash, Layers, Pin, PinOff, Plus, Tags, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { recordTaskLink } from "./recall-model.ts";
 import { recordTitle } from "./record-preview.ts";
 import { useRecords, useRecordTags } from "./records-api.ts";
 import "./record-tags.css";
@@ -35,6 +36,8 @@ export function AllRecordsLink() {
 
 export function RecordLinks() {
 	const { t } = useTranslation();
+	const location = useLocation();
+	const navigate = useNavigate();
 	const [params] = useSearchParams();
 	const id = params.get("record");
 	const { records } = useRecords({ view: "home", limit: 40 });
@@ -48,6 +51,13 @@ export function RecordLinks() {
 						<Link
 							key={r.id}
 							to={`/memory?record=${encodeURIComponent(r.id)}`}
+							onClick={(event) => {
+								if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+								const task = recordTaskLink(r, location);
+								if (!task) return;
+								event.preventDefault();
+								navigate(task.to, { state: task.state });
+							}}
 							aria-current={id === r.id ? "page" : undefined}
 						>
 							<Pin aria-hidden />

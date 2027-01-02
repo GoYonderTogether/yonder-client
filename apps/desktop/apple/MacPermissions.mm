@@ -401,3 +401,20 @@ extern "C" char *yonder_pick_read_folder(bool *cancelled) {
 }
 
 extern "C" void yonder_release_read_folder(char *path) { free(path); }
+
+extern "C" char *yonder_pick_chat_files(void) {
+    @autoreleasepool {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseFiles = YES;
+        panel.canChooseDirectories = NO;
+        panel.allowsMultipleSelection = YES;
+        if ([panel runModal] != NSModalResponseOK) return strdup("[]");
+        NSMutableArray *paths = [NSMutableArray array];
+        for (NSURL *url in panel.URLs) {
+            if (url.isFileURL && url.path) [paths addObject:url.path];
+        }
+        NSData *json = [NSJSONSerialization dataWithJSONObject:paths options:0 error:nil];
+        if (!json) return nullptr;
+        return strndup((const char *)json.bytes, json.length);
+    }
+}

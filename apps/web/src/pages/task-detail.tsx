@@ -1,10 +1,10 @@
 import type { ItemDetail } from "@yonder/protocol";
-import { FileTypeIcon, IconButton, Menu, type MenuItem, TaskIcon } from "@yonder/ui-components";
+import { Disclosure, FileTypeIcon, IconButton, Menu, type MenuItem, TaskIcon } from "@yonder/ui-components";
 import { ApiError, useBotStatus, useItemActions } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Ellipsis } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
 import { activityIcon, activityPreview, activitySince, activityState } from "./bot-status/activity-item.ts";
@@ -78,9 +78,19 @@ export function TaskOutputFiles({ paths }: { paths: readonly string[] }) {
 	) : null;
 }
 
-export function RelatedActivity({ item, overview }: { item: ItemDetail; overview: boolean }) {
+export function RelatedActivity({
+	item,
+	overview,
+	hasContent,
+}: {
+	item: ItemDetail;
+	overview: boolean;
+	hasContent: boolean;
+}) {
 	const { t, i18n } = useTranslation();
 	const location = useLocation();
+	const listId = useId();
+	const [expanded, setExpanded] = useState<boolean>();
 	// Older roots can acquire siblings before their detail response has a group ID.
 	const status = useBotStatus(
 		item.botMemberId,
@@ -94,6 +104,9 @@ export function RelatedActivity({ item, overview }: { item: ItemDetail; overview
 				.find((group) => group.items.some((member) => member.id === item.id && member.botMemberId === item.botMemberId))
 				?.items.filter((member) => member.id !== item.id);
 	if (!rows?.length) return null;
+	const open =
+		expanded ??
+		(overview || !hasContent || [item, ...rows].some((row) => row.state === "waiting_user" || row.state === "failed"));
 	const date = new Intl.DateTimeFormat(i18n.language, {
 		month: "numeric",
 		day: "numeric",
@@ -102,8 +115,16 @@ export function RelatedActivity({ item, overview }: { item: ItemDetail; overview
 	});
 	return (
 		<section>
-			<h3 className="text-caption text-[var(--color-text-secondary)]">{t("tasks.activityHistory")}</h3>
-			<ul className="divide-y divide-[var(--color-border-subtle)]">
+			<h3>
+				<Disclosure
+					label={t("tasks.activityHistory")}
+					summary={rows.length}
+					expanded={open}
+					controls={listId}
+					onToggle={() => setExpanded(!open)}
+				/>
+			</h3>
+			<ul id={listId} hidden={!open} className="divide-y divide-[var(--color-border-subtle)]">
 				{rows.map((row) => {
 					const search = new URLSearchParams(location.search);
 					search.set("focus", row.id);
@@ -141,7 +162,12 @@ export function RelatedActivity({ item, overview }: { item: ItemDetail; overview
 }
 
 // Controls always address an individual execution, never an aggregate overview.
-export function useItemControls(item: ItemDetail | undefined, disconnected: boolean, intake: boolean) {
+export function useItemControls(
+	item: ItemDetail | undefined,
+	disconnected: boolean,
+	intake: boolean,
+	onRecord?: () => void,
+) {
 	const { t } = useTranslation();
 	const actions = useItemActions();
 	const [stopping, setStopping] = useState<string | null>(null);
@@ -153,6 +179,7 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 		item.source === "subtask" && item.executions && item.executions.length > 1 ? item.groupId : undefined;
 	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending || actions.split.isPending;
 	const options: MenuItem[] = [];
+	if (onRecord) options.push({ id: "record", label: t("records.detail") });
 	if (subtaskAction)
 		options.push({
 			id: "subtask",
@@ -173,6 +200,7 @@ export function useItemControls(item: ItemDetail | undefined, disconnected: bool
 					</IconButton>
 				)}
 				onSelect={(id) => {
+					if (id === "record") return onRecord?.();
 					if (busy) return;
 					if (id === "split" && splitRoot) {
 						actions.cancel.reset();

@@ -9,8 +9,10 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { focusOrigin } from "../app/focus-return.ts";
+import { recordDetailTarget } from "../app/use-frame-back.ts";
 import { ConversationMessages } from "./conversation-messages.tsx";
 import type { FocusedChat } from "./item-focus.ts";
+import { itemUpdates } from "./item-updates.ts";
 import { messagePreview } from "./message-preview.ts";
 import { TaskBubble } from "./static-message-bubble.tsx";
 import { RelatedActivity, TaskChatHeader, TaskOutputFiles, useItemControls } from "./task-detail.tsx";
@@ -31,7 +33,7 @@ export function useFocusBack(active: boolean) {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const back = () => {
-		if (focusOrigin(location)) return navigate(-1);
+		if (focusOrigin(location) || typeof location.state?.fromRecord === "string") return navigate(-1);
 		navigate({ search: mainChatQuery(location.search), hash: location.hash }, { replace: true, state: location.state });
 	};
 	useDismiss(active, back, 4);
@@ -79,7 +81,28 @@ export function FocusedMessages({
 			? focus.item
 			: undefined;
 	const overview = Boolean(item?.executions && item.executions.length > 1 && query.get("overview") === focus.id);
-	const { actionMenu, actionError } = useItemControls(overview ? undefined : item, disconnected, false);
+	const record = recordDetailTarget(location.state);
+	const { actionMenu, actionError } = useItemControls(
+		overview ? undefined : item,
+		disconnected,
+		false,
+		record
+			? () => (record.alreadyOpen ? navigate(-1) : navigate(record.to, { replace: true, state: record.state }))
+			: undefined,
+	);
+	const showProgress = item && (!item.relatedMessages?.length || focus.messages.length > 0 || focus.legacyNotice);
+	const hasContent = Boolean(
+		focus.messages.length ||
+			item?.files?.length ||
+			(showProgress &&
+				(item.result ||
+					item.progressMarkdown ||
+					item.waitingReason ||
+					item.latestSummary ||
+					item.activity?.currentLabel ||
+					item.failureReason ||
+					itemUpdates(item).length)),
+	);
 	const result = item?.state === "completed" && item.result?.trim();
 	const standalone = result && !focus.messages.some((message) => message.body?.trim() === result);
 	// A standalone report opens at its first line. Live chats follow new messages.
@@ -181,29 +204,20 @@ export function FocusedMessages({
 							)}
 						</ComposerQuoteContext>
 						{actionError}
-						{(!item.relatedMessages?.length || focus.messages.length > 0) && (
-							<TaskProgress key={item.id} item={item} messages={focus.messages} />
-						)}
+						{showProgress && <TaskProgress key={`progress:${item.id}`} item={item} messages={focus.messages} />}
 						{item.files?.length ? (
 							<TaskBubble>
 								<TaskOutputFiles paths={item.files} />
 							</TaskBubble>
 						) : null}
 						{item.source === "subtask" && (item.executions || item.groupId) ? (
-							<RelatedActivity item={item} overview={overview} />
+							<RelatedActivity key={`related:${item.id}`} item={item} overview={overview} hasContent={hasContent} />
 						) : null}
-						{!focus.messages.length &&
-							!item.result &&
-							!item.progressMarkdown &&
-							!item.waitingReason &&
-							!item.latestSummary &&
-							!item.activity?.currentLabel &&
-							!item.files?.length &&
-							!item.failureReason && (
-								<p className="text-center text-caption text-[var(--color-text-secondary)]">
-									{t("tasks.noRelatedMessages")}
-								</p>
-							)}
+						{!hasContent && (
+							<p className="text-center text-caption text-[var(--color-text-secondary)]">
+								{t("tasks.noRelatedMessages")}
+							</p>
+						)}
 						<div ref={bottom} className="-mt-[var(--spacing-4)] h-px shrink-0" />
 					</div>
 				)}

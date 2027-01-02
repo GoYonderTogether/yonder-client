@@ -20,6 +20,7 @@ import { isVisiblePeopleConversation, PEOPLE_ENABLED } from "./conversation-path
 export interface ConversationGroups {
 	/** Every conversation the server returned, before any grouping. */
 	items: Conversation[] | undefined;
+	ownerLookupFailed: boolean;
 	ctx: ConversationGroupContext;
 	/** The AI page: the main Bot's chat, the other own Bots' chats, and incoming visits. */
 	main: Conversation | undefined;
@@ -46,6 +47,7 @@ export function useConversationGroups(): ConversationGroups {
 	const conversations = useConversations();
 	const items = conversations.data?.items;
 	const contactItems = contacts.data?.items;
+	const ownerLookupFailed = contacts.isError || contacts.isPaused || conversations.isError || conversations.isPaused;
 	const personId = person?.id;
 	return useMemo(() => {
 		const ctx: ConversationGroupContext = { personId, bot, contacts: contactItems };
@@ -54,6 +56,7 @@ export function useConversationGroups(): ConversationGroups {
 		const rows = peopleRows(people, ctx);
 		return {
 			items,
+			ownerLookupFailed,
 			ctx,
 			main,
 			others,
@@ -64,5 +67,5 @@ export function useConversationGroups(): ConversationGroups {
 			classify: (conversation) => classifyConversation(conversation, ctx),
 			unread: { ai: aiUnread(items, ctx), people: peopleUnread(people, ctx) },
 		};
-	}, [items, contactItems, personId, bot]);
+	}, [items, contactItems, personId, bot, ownerLookupFailed]);
 }

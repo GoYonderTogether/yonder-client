@@ -19,6 +19,7 @@ type MediaResult = { blob: Blob; cacheError?: true };
 export type MediaDownload = {
 	sign: () => Promise<{ url: string | null }>;
 	local: () => Promise<Blob>;
+	onProgress?: ((bytes: number) => void) | undefined;
 	/** Only the full attachment content endpoint can vouch for a local thumbnail fallback. */
 	localIsOriginal?: boolean;
 	localBlob?: Blob | undefined;
@@ -118,7 +119,7 @@ export function discardMedia(owner: string, resources: readonly MediaResource[])
 	}).catch(() => {});
 }
 
-async function downloadMedia({ sign, local, kind, byteLength, signal }: MediaDownload): Promise<Blob> {
+async function downloadMedia({ sign, local, kind, byteLength, signal, onProgress }: MediaDownload): Promise<Blob> {
 	signal?.throwIfAborted();
 	const { url } = await sign();
 	signal?.throwIfAborted();
@@ -135,7 +136,19 @@ async function downloadMedia({ sign, local, kind, byteLength, signal }: MediaDow
 			...(signal ? { signal } : {}),
 		});
 		if (response.status !== 200) throw new Error("media_download_failed");
-		blob = await response.blob();
+		if (onProgress && response.body) {
+			let bytes = 0;
+			const stream = response.body.pipeThrough(
+				new TransformStream<Uint8Array, Uint8Array>({
+					transform(chunk, controller) {
+						bytes += chunk.byteLength;
+						onProgress(bytes);
+						controller.enqueue(chunk);
+					},
+				}),
+			);
+			blob = await new Response(stream, { headers: response.headers }).blob();
+		} else blob = await response.blob();
 	}
 	const mime = blob.type.toLowerCase();
 	if (

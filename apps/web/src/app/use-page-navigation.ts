@@ -6,6 +6,9 @@ export interface PageNavigationState {
 	fromFileLink?: boolean;
 	fromMemoryFolders?: boolean;
 	fromTimeline?: boolean;
+	fromRecord?: string;
+	explicitRecordTask?: boolean;
+	recordParentState?: { recordParent: true; recordOriginKey?: string };
 	fromBotActivity?: boolean;
 	fromTaskSources?: boolean;
 	fromChatQuota?: boolean;

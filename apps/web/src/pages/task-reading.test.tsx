@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ItemDetail } from "@yonder/protocol";
+import type { ItemDetail, Message } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
@@ -26,10 +26,10 @@ const task: ItemDetail = {
 };
 const i18n = createI18n("zh-CN");
 afterEach(() => vi.restoreAllMocks());
-function view(overrides: Partial<ItemDetail> = {}) {
+function view(overrides: Partial<ItemDetail> = {}, messages: Message[] = []) {
 	return (
 		<I18nextProvider i18n={i18n}>
-			<TaskProgress item={{ ...task, ...overrides }} />
+			<TaskProgress item={{ ...task, ...overrides }} messages={messages} />
 		</I18nextProvider>
 	);
 }
@@ -157,6 +157,44 @@ test("a long progress note and a long result expand independently", () => {
 	expect(result).toHaveAttribute("aria-expanded", "false");
 });
 
+test("a folded technical report shows its plain opening once and keeps evidence behind the disclosure", () => {
+	const first = "已完成[观鸟清单](https://example.org/private)的核对。周五有新增记录。";
+	const result = `${first}\n\n文件 /Users/test/notes.md run_id: run_abcdef`;
+	const { container, rerender } = render(view({ result }, [{ body: "开始核对。" } as Message]));
+	expect(screen.getByText("已完成观鸟清单的核对。周五有新增记录。")).toBeVisible();
+	expect(container.innerHTML).not.toMatch(/example.org|Users|run_abcdef/);
+	fireEvent.click(screen.getByRole("button", { name: "详细结果", expanded: false }));
+	expect(container.textContent?.match(/周五有新增记录/g)).toHaveLength(1);
+	expect(container).toHaveTextContent("/Users/test/notes.md");
+	fireEvent.click(screen.getByRole("button", { name: "详细结果", expanded: true }));
+	expect(screen.getByText(/周五有新增记录/)).toBeVisible();
+	expect(container.innerHTML).not.toMatch(/example.org|Users|run_abcdef/);
+	rerender(view({ result }, [{ body: first } as Message]));
+	expect(screen.queryByText(/周五有新增记录/)).toBeNull();
+	rerender(view({ result, progressMarkdown: "已核对。" }));
+	expect(screen.queryByText(/周五有新增记录/)).toBeNull();
+	rerender(view({ result, latestSummary: "已整理。" }));
+	expect(screen.queryByText(/周五有新增记录/)).toBeNull();
+});
+
+test("the opening can exceed a list summary but is never cut mid-sentence", () => {
+	const first =
+		"已经核对了北岸、南岸和西岸三个地点过去两周的观鸟记录，按观察时间合并了同一天的重复记录，并将新发现的鸟类按地点整理成清单。本次仅统计有照片的观察，未附照片的记录还需要复核。";
+	const { rerender } = render(view({ result: `${first}\n\n文件 /tmp/data` }));
+	expect(screen.getByText(first)).toBeVisible();
+	rerender(view({ result: `${first.repeat(3)}\n\n文件 /tmp/data` }));
+	expect(screen.queryByText(/已经核对了/)).toBeNull();
+});
+
+test.each(["查看 /Users/test/notes.md", "编号 run_id: run_abcdef", "记录 1a53f099-fe37-42d8-ad21-e71daeaf25ba"])(
+	"technical openings remain private until expanded: %s",
+	(first) => {
+		render(view({ result: `${first}\n\n详情 /tmp/data` }));
+		expect(screen.queryByText(/查看|编号|记录|Users|run_abcdef|1a53f099|tmp/)).toBeNull();
+		expect(screen.getByRole("button", { name: "详细结果", expanded: false })).toBeVisible();
+	},
+);
+
 test("the question stays visible while technical evidence requires explicit disclosure", () => {
 	const result = "查看 /Users/test/notes.md\n\n要保留吗？";
 	render(view({ state: "waiting_user", result, waitingReason: "要保留吗？" }));
@@ -211,9 +249,26 @@ test("a real updated time takes priority over the end time, even with curated pr
 		</I18nextProvider>,
 	);
 	expect(container.querySelector("header time")).toHaveAttribute("datetime", item.updatedAt);
+	fireEvent.click(screen.getByRole("button", { name: "进展", expanded: false }));
 	const timeline = screen.getByRole("list", { name: "进展" });
 	expect(within(timeline).getAllByRole("listitem")).toHaveLength(2);
 	expect(within(timeline).getByText("已核对记录")).toBeVisible();
+});
+
+test("progress stays open when it is the only content, or when a new step needs attention", () => {
+	const update = { id: "check", title: "核对记录", at: task.startedAt };
+	const withStep = (state: string, result: string | null) => {
+		const item = { ...task, result, updates: [{ ...update, state }] };
+		return view(item);
+	};
+	const { rerender } = render(withStep("completed", null));
+	expect(screen.getByText("核对记录")).toBeVisible();
+	rerender(withStep("completed", task.result));
+	expect(screen.getByText("核对记录")).not.toBeVisible();
+	rerender(withStep("failed", task.result));
+	expect(screen.getByText("核对记录")).toBeVisible();
+	rerender(withStep("waiting_user", task.result));
+	expect(screen.getByText("核对记录")).toBeVisible();
 });
 
 const waitingResult = "已完成前两次核对。\n\n两份记录的时间不同。\n\n请确认用哪一份？";

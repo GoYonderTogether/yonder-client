@@ -13,7 +13,7 @@ import {
 	Pin,
 	SquareCheck,
 } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { memoryFormat } from "../memory/memory-format.ts";
 import { MemoryThumb } from "../memory/memory-media.tsx";
@@ -99,10 +99,13 @@ function RecordRow({ record: r, onOpen }: { record: PersonalRecord; onOpen: Open
 	);
 }
 
+export const ReturningRecord = createContext<string | undefined>(undefined);
+
 /** Preserve the fold opener's offset, including after collapsing from its sticky position. */
-function useFold() {
+function useFold(records?: PersonalRecord[]) {
 	const id = useId();
-	const [open, setOpen] = useState(false);
+	const returning = useContext(ReturningRecord);
+	const [open, setOpen] = useState(() => !!returning && !!records?.some((r) => r.id === returning));
 	const group = useRef<HTMLDivElement>(null);
 	const origin = useRef<number | null>(null);
 	useLayoutEffect(() => {
@@ -134,7 +137,7 @@ export function Between({
 	days?: number;
 }) {
 	const { t } = useTranslation();
-	const { id, group, open, toggle } = useFold();
+	const { id, group, open, toggle } = useFold(records);
 	const label = days
 		? t("recall.moreDays", { count: days })
 		: archive

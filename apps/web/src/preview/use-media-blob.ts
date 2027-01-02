@@ -55,7 +55,7 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 		);
 	}, [owner, source]);
 	const read = useCallback(
-		async (cachedOnly: boolean) => {
+		async (cachedOnly: boolean, onProgress?: (bytes: number) => void) => {
 			if (!owner || !source) return;
 			const generation = chatCacheGeneration();
 			const started = invalidations;
@@ -74,7 +74,7 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 					owner,
 					source.resource,
 					source.variant,
-					cachedOnly ? undefined : source,
+					cachedOnly ? undefined : onProgress ? { ...source, onProgress } : source,
 					source.persistent,
 				);
 				if (!result || !valid()) return;
@@ -99,6 +99,7 @@ export function useMediaBlob(source: MediaLoader | undefined) {
 	const media = loaded.current;
 	return {
 		load: useCallback(() => read(false), [read]),
+		loadWithProgress: useCallback((onProgress: (bytes: number) => void) => read(false, onProgress), [read]),
 		loadCached: useCallback(() => read(true), [read]),
 		blob:
 			visible && media?.source === source && media?.owner === owner && media?.generation === chatCacheGeneration()

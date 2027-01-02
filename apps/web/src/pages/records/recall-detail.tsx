@@ -9,7 +9,7 @@ import { PersonLinkedText } from "../person-linked-text.tsx";
 import { MapAction } from "./recall-map.tsx";
 import { RecordMedia } from "./recall-media.tsx";
 import { dayOf, isConnectorThread, type OpenRecord, periodLabel, sourceLabel } from "./recall-model.ts";
-import { originalAction, useOpenOriginal } from "./recall-original.tsx";
+import { useOpenOriginal } from "./recall-original.tsx";
 import { mapLink } from "./recall-projection.ts";
 import { RecallRecording } from "./recall-recording.tsx";
 import { RecordInline } from "./record-inline.tsx";
@@ -44,7 +44,7 @@ export function RecallDetail({
 	search?: string | undefined;
 }) {
 	const { t, i18n } = useTranslation();
-	const openOriginal = useOpenOriginal();
+	const action = useOpenOriginal(r);
 	if (r.meetingId)
 		return (
 			<article className="recall-detail">
@@ -61,7 +61,6 @@ export function RecallDetail({
 				<ConnectorMessage key={r.id} eventId={r.id.slice(6)} source={r.connector} threadId={r.threadRef} />
 			</article>
 		);
-	const action = originalAction(r);
 	const update = r.kind === "item" && r.text ? r.updatedAt : undefined;
 	const at = update || r.at;
 	const title = messagePreview(r.title.trim()) || r.title.trim();
@@ -132,8 +131,8 @@ export function RecallDetail({
 			)}
 			{action && (
 				<footer>
-					<button type="button" className="recall-action" onClick={() => openOriginal(r)}>
-						{t(action)}
+					<button type="button" className="recall-action" onClick={action.open}>
+						{t(action.label)}
 						<ArrowUpRight size={15} />
 					</button>
 				</footer>

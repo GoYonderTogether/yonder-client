@@ -314,7 +314,7 @@ export function Composer({
 		const toggle = () => {
 			if (iosAttachments.iphone) iosAttachments.toggle();
 			else if (mobilePicker || hasMenuExtras) setMenuScope(menu ? undefined : scope);
-			else picker.current?.click();
+			else filePicker.open(picker.current);
 		};
 		const root = composer.current;
 		if (mobilePicker) input.current?.blur();

@@ -559,13 +559,18 @@ test("reflow keeps the same message under the chat header across pane and window
 	await isolateChat(page, { items });
 	await openChat(page);
 	await expectAtEnd(page);
-	await scroller(page).evaluate((el) => {
-		el.scrollTop = 1970;
-	});
-	await expect.poll(() => scrollTop(page)).toBe(1970);
+	// Place the target just below the sticky header regardless of font metrics and bubble spacing.
 	const row = page.locator('[data-message-id="message-17"]');
 	const top = () => row.evaluate((el) => el.getBoundingClientRect().top);
-	const y = await top();
+	const y = await scroller(page).evaluate(
+		(el, rowTop) => {
+			const target = el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop) + 12;
+			el.scrollTop += rowTop - target;
+			return target;
+		},
+		await top(),
+	);
+	await expect.poll(async () => Math.abs((await top()) - y)).toBeLessThan(2);
 	await page.locator("[data-chat-agent-identity]").click();
 	await page.getByRole("radio", { name: "设定" }).click();
 	await page.getByRole("button", { name: "基本资料", exact: true }).click();

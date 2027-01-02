@@ -1,4 +1,8 @@
-import { useRef } from "react";
+import { IMAGE_PREPARE_MAX_BYTES } from "@yonder/ui-data";
+import { useEffect, useRef } from "react";
+import { pickChatFiles, supportsChatFilePicker } from "../lib/chat-file-picker.ts";
+import { CHAT_ATTACHMENT_LIMIT } from "./draft-file.ts";
+import { useComposerNotice } from "./use-composer-notice.ts";
 
 /**
  * The legacy `ComposerFileInputs` pickers. A picker hands back its files after `click()` returns, and
@@ -19,10 +23,31 @@ export function useFilePicker({
 	onFiles: (files: File[]) => void;
 	interrupt: () => void;
 }) {
+	const notice = useComposerNotice(scope, "native-picker");
 	const askedBy = useRef<string | undefined>(undefined);
+	const current = useRef<string | undefined>(scope);
+	useEffect(() => {
+		current.current = scope;
+		return () => {
+			current.current = undefined;
+		};
+	}, [scope]);
 	function open(input: HTMLInputElement | null) {
 		askedBy.current = scope;
-		input?.click();
+		if (!mobile && supportsChatFilePicker()) {
+			void pickChatFiles(CHAT_ATTACHMENT_LIMIT, IMAGE_PREPARE_MAX_BYTES).then(
+				({ files, tooLarge, tooMany }) => {
+					if (current.current !== scope) return;
+					if (files.length) receive(files, true);
+					if (tooLarge || tooMany) notice(tooLarge ? "chat.fileTooLarge" : "chat.tooManyFiles");
+				},
+				(error: unknown) => {
+					if (current.current !== scope) return;
+					if (String(error).includes("not found")) input?.click();
+					else notice("chat.attachmentFailed");
+				},
+			);
+		} else input?.click();
 	}
 	function receive(selected: File[], original: boolean) {
 		const requested = askedBy.current;

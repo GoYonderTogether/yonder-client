@@ -124,7 +124,7 @@ for (const dark of [false, true]) {
 			await capture(page, info, `desktop-settings-${style}-${dark ? "dark" : "light"}`);
 			await assertChatSurfaces(page, dark, style);
 			await capture(page, info, `desktop-chat-${style}-${dark ? "dark" : "light"}`);
-			// Bot status still uses the shared segmented control. Follow is now a single view.
+			// Bot status and Follow use separate segmented controls.
 			await openBotStatus(page);
 			const segment = page
 				.getByRole("radiogroup", { name: "助理状态" })
@@ -141,7 +141,7 @@ for (const dark of [false, true]) {
 			await expect(follow).toHaveCSS("background-color", neutralSelection(dark));
 			await expect(follow).toHaveCSS("color", neutralText(dark));
 			await expect(page.getByRole("radiogroup", { name: "跟进", exact: true })).toBeVisible();
-			await expect(page.getByRole("radiogroup")).toHaveCount(0);
+			await expect(page.getByRole("radiogroup")).toHaveCount(1);
 			// The guest split download menu uses menu items, not sticky pressed platform buttons.
 			const guest = await browser.newContext({ serviceWorkers: "block", reducedMotion: "reduce" });
 			try {

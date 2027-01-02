@@ -203,3 +203,13 @@
 	inset-inline: auto var(--spacing-1);
 	margin: 0;
 }
+.message-attachment-folder[role="progressbar"] {
+	color: var(--color-accent);
+	cursor: progress;
+}
+.attachment-progress-ring {
+	width: var(--icon-sm);
+	height: var(--icon-sm);
+	border-radius: var(--radius-full);
+	mask: radial-gradient(closest-side, transparent 72%, black 76%);
+}

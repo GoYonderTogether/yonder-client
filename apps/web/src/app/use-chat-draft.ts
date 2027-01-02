@@ -2,6 +2,7 @@ import type { Attachment, SendMessageRequest } from "@yonder/protocol";
 import {
 	ApiError,
 	attachmentCacheKey,
+	attachmentSourceKey,
 	chatCacheGeneration,
 	type OutgoingFile,
 	readChatCache,
@@ -290,6 +291,10 @@ export function useChatDraft(
 				selected.nonce,
 				signal,
 			);
+			if (owner && file.sourceToken)
+				void writeChatCache(attachmentSourceKey(owner, attachment.id), file.sourceToken, cacheGeneration).catch(
+					() => {},
+				);
 			// The blob cache only speeds up a resend; a full or blocked store must not fail an upload the server took.
 			if (owner && scope)
 				void writeChatCache(attachmentCacheKey(owner, attachment.id), selected.blob, cacheGeneration).catch(() => {});

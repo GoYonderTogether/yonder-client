@@ -1,5 +1,6 @@
 import { BOT_VISITS, BOT_VISITS_PATH, locate, type TabId, tabPath } from "@yonder/ui-shell";
 import { useCallback, useRef } from "react";
+import { parsePath } from "react-router";
 import { memoryDetailParent } from "../pages/memory/memory-view.ts";
 import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH } from "./conversation-path.ts";
 import { peopleActionParent } from "./people-action.ts";
@@ -7,9 +8,24 @@ import { settingsPagePaths } from "./settings-navigation.ts";
 import type { PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH, type usePhoneTabs } from "./use-phone-tabs.ts";
 
-// A task can remount the frame. The pushed entry still records the chat or watch list that opened it.
+// The record keeps its own filters and original file even when its task is no longer readable.
+export function recordDetailTarget(state: PageNavigationState | null) {
+	if (typeof state?.fromRecord !== "string" || !state.fromRecord) return;
+	const origin = parsePath(state.tabLocation ?? "");
+	const source = origin.pathname === "/memory" ? origin : {};
+	const params = new URLSearchParams(source.search);
+	const alreadyOpen = params.get("record") === state.fromRecord;
+	params.set("record", state.fromRecord);
+	return {
+		to: `/memory?${params}${source.hash ?? ""}`,
+		state: state.recordParentState ?? { recordParent: true },
+		alreadyOpen,
+	};
+}
+
+// A task can remount the frame. The pushed entry still identifies its opener.
 export function hasTaskOpener(state: PageNavigationState | null) {
-	if (state?.fromBotActivity) return true;
+	if (state?.fromBotActivity || state?.fromRecord) return true;
 	const path = state?.tabLocation?.split(/[?#]/)[0];
 	const source = path ? locate(path) : null;
 	return source?.tab === "ai" || (source?.tab === "tasks" && !source.detail.length);
@@ -34,7 +50,11 @@ export function useFrameBack({
 		const liveMeOpen = live !== null && live.tab === null;
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS && live.detail[1]) return navigation.back(BOT_VISITS_PATH);
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
-		if (live?.tab === "ai" && live.detail[0] !== BOT_VISITS && navigation.currentState()?.fromTimeline)
+		if (
+			live?.tab === "ai" &&
+			live.detail[0] !== BOT_VISITS &&
+			(navigation.currentState()?.fromTimeline || navigation.currentState()?.fromRecord)
+		)
 			return navigation.returnToSource();
 		if (live?.tab === "tasks" && live.detail.length && hasTaskOpener(navigation.currentState()))
 			return navigation.returnToSource();

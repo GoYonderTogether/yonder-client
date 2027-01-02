@@ -1,6 +1,7 @@
+import { ApiError } from "@yonder/api-client";
 import { ownedBotFor } from "@yonder/chat-model";
 import { useItem } from "@yonder/ui-data";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { MeetingPanelProvider, useRecordingInFrame } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
@@ -19,6 +20,7 @@ import { FrameComposer, FrameReadingSource } from "./frame-composer.tsx";
 import type { FrameNavigationState } from "./frame-navigation-provider.tsx";
 import { RecordDockButton, RecordDockProvider, useRecordDock } from "./record-dock.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
+import { recordDetailTarget } from "./use-frame-back.ts";
 import { useFrameChat } from "./use-frame-chat.ts";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingLink } from "./use-meeting-link.ts";
@@ -38,6 +40,7 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	// Resolve legacy links without opening (and potentially creating) a task conversation.
 	const legacy = nav.taskSelection !== "new" && !isLocalTaskId(nav.taskSelection) ? nav.taskSelection : null;
 	const focusId = nav.chatTab && !nav.visitsRoute ? new URLSearchParams(nav.location.search).get("focus") : null;
+	const record = useMemo(() => recordDetailTarget(nav.settingsState), [nav.settingsState]);
 	const overview = !legacy && Boolean(focusId && new URLSearchParams(nav.location.search).get("overview") === focusId);
 	const detail = useItem(legacy || focusId, overview);
 	const item =
@@ -46,11 +49,14 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 	const responsible = item && ownedBotFor(item.botMemberId, nav.person?.id, nav.bot, nav.contacts);
 	const owner =
 		responsible &&
-		nav.items?.find(
+		(record ? nav.groups.own : nav.items)?.find(
 			(c) =>
 				c.kind === "direct" &&
 				!c.visit &&
 				!c.closedReason &&
+				(!record ||
+					(c.members.length === 2 &&
+						c.members.some((member) => member.kind === "person" && member.memberId === nav.person?.id))) &&
 				c.members.some((member) => member.kind === "bot" && member.memberId === responsible.id),
 		);
 	const missingOwner = Boolean(item && nav.items && nav.bot && nav.contacts && (!responsible || (linked && !owner)));
@@ -59,28 +65,66 @@ export function useFrameMeetingDock(nav: FrameNavigationState) {
 			nav.conversation &&
 			!nav.conversation.members.some((member) => member.kind === "bot" && member.memberId === item.botMemberId),
 	);
+	// Only the original's explicit "View task" action may open a separate discussion.
+	const openDiscussion = record?.alreadyOpen && nav.settingsState?.explicitRecordTask === true;
+	const unavailable =
+		(missingOwner && !nav.groups.ownerLookupFailed) ||
+		item?.archived ||
+		(detail.isSuccess && !detail.isPlaceholderData && !item) ||
+		(detail.error instanceof ApiError && [400, 403, 404, 410].includes(detail.error.status));
+	const fallback =
+		record &&
+		(legacy || focusId) &&
+		(unavailable ||
+			detail.isError ||
+			detail.isPaused ||
+			nav.groups.ownerLookupFailed ||
+			(item && !linked && !openDiscussion) ||
+			(focusId && owner && nav.conversation?.id !== owner.id))
+			? record
+			: undefined;
 	const redirect =
 		linked && owner && (legacy || (focusId && wrongOwner))
 			? `${conversationPath(owner, nav.groupsContext)}?activity=items&focus=${encodeURIComponent(item.id)}${overview ? `&overview=${encodeURIComponent(item.id)}` : ""}`
 			: item && focusId && (!linked || missingOwner)
 				? `/tasks/${encodeURIComponent(item.id)}`
 				: null;
+	// A history pop cannot carry new state. Mark only that original if the explicit link was gone.
+	const blockedOrigin = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		if (!redirect || nav.meOpen) return;
+		if (nav.meOpen) return;
+		if (blockedOrigin.current === nav.location.key) {
+			blockedOrigin.current = undefined;
+			nav.navigate(nav.location, { replace: true, state: { ...nav.location.state, recordTaskUnavailable: true } });
+			return;
+		}
+		if (fallback) {
+			if (fallback.alreadyOpen) {
+				if (unavailable) blockedOrigin.current = fallback.state.recordOriginKey;
+				nav.navigate(-1);
+				return;
+			}
+			nav.navigate(fallback.to, {
+				replace: true,
+				state: unavailable ? { ...fallback.state, recordTaskUnavailable: true } : fallback.state,
+			});
+			return;
+		}
+		if (!redirect) return;
 		const state = nav.location.state;
 		nav.navigate(redirect, {
 			replace: true,
 			state: focusId && state?.focusOrigin ? { ...state, fromBotActivity: true } : state,
 		});
-	}, [redirect, focusId, nav.meOpen, nav.navigate, nav.location.state]);
+	}, [fallback, unavailable, redirect, focusId, nav.meOpen, nav.navigate, nav.location]);
 
 	const chat = useFrameChat({
-		taskDetail: legacy && !linked && responsible ? item : undefined,
+		taskDetail: legacy && !fallback && (!record || openDiscussion) && !linked && responsible ? item : undefined,
 		taskReadOnly: Boolean(legacy && missingOwner),
 		focus: focusId
 			? {
 					id: focusId,
-					item: wrongOwner || redirect || !responsible ? undefined : item,
+					item: fallback || wrongOwner || redirect || !responsible ? undefined : item,
 					failed: detail.isError || wrongOwner,
 					retry: () => void detail.refetch(),
 				}

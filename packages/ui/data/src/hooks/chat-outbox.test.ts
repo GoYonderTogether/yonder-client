@@ -3,7 +3,7 @@ import { ApiClient, ApiError, createEndpoints, type Endpoints, NetworkError } fr
 import { beforeEach, expect, test, vi } from "vitest";
 import { keys } from "../query/keys.ts";
 import { updateMessage } from "../realtime/message-cache.ts";
-import { outboxCacheKey } from "../storage/chat-cache.ts";
+import { attachmentSourceKey, outboxCacheKey } from "../storage/chat-cache.ts";
 import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput } from "./chat-outbox.ts";
 
 const records = vi.hoisted(() => new Map<string, unknown>());
@@ -338,6 +338,7 @@ test("a realtime receipt before lost HTTP settles the attachment and callback on
 				files: [
 					{
 						nonce: "file",
+						sourceToken: "picker-token",
 						name: "a",
 						mimeType: "text/plain",
 						kind: "file",
@@ -355,7 +356,9 @@ test("a realtime receipt before lost HTTP settles the attachment and callback on
 			"original",
 			expect.objectContaining({ localBlob: blob }),
 		);
-		expect(records.size).toBe(0);
+		expect(records.get(attachmentSourceKey("alice", "attachment"))).toBe("picker-token");
+		expect(JSON.stringify(sendMessage.mock.calls)).not.toContain("picker-token");
+		expect(records.size).toBe(1);
 		outbox.resume();
 		expect(sendMessage).toHaveBeenCalledOnce();
 	} finally {

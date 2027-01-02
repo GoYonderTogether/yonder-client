@@ -1,11 +1,13 @@
 import { ATTACHMENT_MAX_BYTES } from "@yonder/api-client";
 import type { Attachment } from "@yonder/protocol";
 import type { OutgoingFile } from "@yonder/ui-data";
+import { pickedSource } from "../lib/chat-file-picker.ts";
 import { canPrepareLargeImage, isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-image.ts";
 import { AttachmentTooLargeError } from "./draft-send-error.ts";
 
 export interface DraftFile {
 	id: string;
+	sourceToken?: string | undefined;
 	name: string;
 	mimeType: string;
 	blob: Blob;
@@ -59,6 +61,7 @@ export function canAttachFile(file: File, sendOriginal = false) {
 export function draftFile(file: File, voiceTranscript?: string | null): DraftFile {
 	return {
 		id: crypto.randomUUID(),
+		sourceToken: pickedSource(file),
 		name: file.name,
 		mimeType: file.type,
 		blob: file,
@@ -82,6 +85,7 @@ export function outgoingFile(file: DraftFile): OutgoingFile {
 		mimeType,
 		nonce,
 		kind,
+		...(file.sourceToken ? { sourceToken: file.sourceToken } : {}),
 		optimize: image && !file.sendOriginal && !file.imagePrepared && !file.optimized,
 	};
 }
