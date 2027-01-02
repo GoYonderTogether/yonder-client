@@ -7,7 +7,6 @@ import {
 	quotedDeviceFiles,
 } from "@yonder/chat-model";
 import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/chat-presentation";
-import type { PersonTextReference } from "@yonder/protocol";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Link } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
@@ -21,7 +20,6 @@ import {
 	type ReactNode,
 } from "react";
 import { productTarget } from "../app/product-links.ts";
-import { EntityLink, entityIdOf } from "./memory/memory-entity-link.tsx";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import { isSiteRecordingLink, parseRecordingLink } from "./recording-reference.tsx";
@@ -71,7 +69,6 @@ export const MessageContent = memo(function MessageContent({
 	fromPerson = false,
 	streaming = false,
 	DeviceFileLink,
-	personReferences,
 	sourceAction,
 	renderCodeBlock,
 	searchPreview,
@@ -86,20 +83,13 @@ export const MessageContent = memo(function MessageContent({
 	fromPerson?: boolean;
 	streaming?: boolean;
 	DeviceFileLink?: ComponentType<{ reference: DeviceFileReference; label?: ReactNode }> | undefined;
-	personReferences?: readonly PersonTextReference[] | undefined;
 	sourceAction?: (source: string) => (() => void) | undefined;
 	renderCodeBlock?: (language: string | undefined, text: string) => ReactNode;
 }) {
 	const devicePathNodes = new WeakMap<MarkdownToJSX.ASTNode, DeviceFileReference>();
-	const personRefNodes = new WeakMap<MarkdownToJSX.ASTNode, PersonTextReference>();
 	function pathNode(reference: DeviceFileReference): MarkdownToJSX.CodeInlineNode {
 		const node = { type: RuleType.codeInline, text: reference.path } as const;
 		devicePathNodes.set(node, reference);
-		return node;
-	}
-	function personNode(reference: PersonTextReference, text: string): MarkdownToJSX.CodeInlineNode {
-		const node = { type: RuleType.codeInline, text } as const;
-		personRefNodes.set(node, reference);
 		return node;
 	}
 	const options: MarkdownToJSX.Options = {
@@ -166,11 +156,6 @@ export const MessageContent = memo(function MessageContent({
 		}
 		const devicePath = devicePathNodes.get(node);
 		if (DeviceFileLink && devicePath) return <DeviceFileLink key={state.key} reference={devicePath} />;
-		const personRef = personRefNodes.get(node);
-		if (personRef)
-			return (
-				<EntityLink key={state.key} id={personRef.entityId} text={personRef.quote} state={personRef.state} preferText />
-			);
 		if (node.type === RuleType.codeBlock && renderCodeBlock) {
 			const block = renderCodeBlock(node.lang, node.text);
 			if (block != null) return <Fragment key={state.key}>{block}</Fragment>;
@@ -197,23 +182,6 @@ export const MessageContent = memo(function MessageContent({
 				<Fragment key={state.key}>{label}</Fragment>
 			);
 		}
-		const singleText =
-			node.children.length === 1 && node.children[0]?.type === RuleType.text ? node.children[0].text : undefined;
-		const entityId = entityIdOf(target);
-		if (entityId) {
-			if (!sharedSources && !streaming && !searchPreview) {
-				return (
-					<EntityLink
-						key={state.key}
-						id={entityId}
-						text={singleText ?? ""}
-						state="confirmed"
-						preferText={Boolean(singleText?.trim())}
-					/>
-				);
-			}
-			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
-		}
 		if (
 			/^[a-z][a-z0-9+.-]*:/iu.test(target.trim().replace(/[\t\r\n]/gu, "")) &&
 			!/^(?:https?:|mailto:|tel:)/iu.test(target)
@@ -221,6 +189,8 @@ export const MessageContent = memo(function MessageContent({
 			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
 		}
 		const http = isHttpLink(target);
+		const singleText =
+			node.children.length === 1 && node.children[0]?.type === RuleType.text ? node.children[0].text : undefined;
 		if (singleText && target === `mailto:${singleText}` && /^[^\s@,?#]+@[^\s@,?#]+$/.test(singleText)) {
 			const link = next();
 			if (!isValidElement(link) || link.type !== "a") return link;
@@ -236,7 +206,13 @@ export const MessageContent = memo(function MessageContent({
 			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
 		}
 		if (isSiteRecordingLink(target)) {
-			if (!streaming && parseRecordingLink(target) && singleText?.trim() && singleText !== target) {
+			if (
+				!streaming &&
+				parseRecordingLink(target) &&
+				singleText !== undefined &&
+				singleText.trim() &&
+				singleText !== target
+			) {
 				return <ProductReference key={state.key} href={target} label={singleText} />;
 			}
 			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
@@ -301,10 +277,8 @@ export const MessageContent = memo(function MessageContent({
 			...options,
 			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
 		});
-	const activePersonRefs =
-		!sharedSources && !streaming && !searchPreview && personReferences?.length ? personReferences : undefined;
 	const preserveLines = fromPerson && /\n[\n\r \t]/.test(body);
-	if ((DeviceFileLink && !streaming) || activePersonRefs || preserveLines) {
+	if ((DeviceFileLink && !streaming) || preserveLines) {
 		const parsed = parseMessage(body, options);
 		let nodes = preserveLines ? restorePersonLines(body, parsed) : parsed;
 		if (DeviceFileLink && !streaming)
@@ -315,14 +289,6 @@ export const MessageContent = memo(function MessageContent({
 				}
 				return deviceFilePathNodes(text, pathNode);
 			});
-		if (activePersonRefs) {
-			const remaining = [...activePersonRefs].sort((a, b) => a.start - b.start || a.end - b.end);
-			nodes = mapMessageText(nodes, (text, inlineCode) => {
-				if (inlineCode || !remaining.length)
-					return [inlineCode ? { type: RuleType.codeInline, text } : { type: RuleType.text, text }];
-				return personRefTextNodes(text, remaining, personNode);
-			});
-		}
 		return astToJSX(nodes, {
 			...options,
 			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
@@ -370,32 +336,4 @@ function deviceFilePathNodes(
 	}
 	nodes.push({ type: RuleType.text, text: text.slice(offset) });
 	return nodes;
-}
-
-function personRefTextNodes(
-	text: string,
-	remaining: PersonTextReference[],
-	makeNode: (reference: PersonTextReference, text: string) => MarkdownToJSX.CodeInlineNode,
-): MarkdownToJSX.ASTNode[] {
-	const nodes: MarkdownToJSX.ASTNode[] = [];
-	let offset = 0;
-	let refIdx = 0;
-	while (refIdx < remaining.length && offset < text.length) {
-		const ref = remaining[refIdx];
-		if (!ref?.quote) {
-			refIdx += 1;
-			continue;
-		}
-		const found = text.indexOf(ref.quote, offset);
-		if (found === -1) {
-			refIdx += 1;
-			continue;
-		}
-		if (found > offset) nodes.push({ type: RuleType.text, text: text.slice(offset, found) });
-		nodes.push(makeNode(ref, ref.quote));
-		offset = found + ref.quote.length;
-		remaining.splice(refIdx, 1);
-	}
-	if (offset < text.length) nodes.push({ type: RuleType.text, text: text.slice(offset) });
-	return nodes.length ? nodes : [{ type: RuleType.text, text }];
 }

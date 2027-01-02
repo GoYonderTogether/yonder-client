@@ -15,14 +15,7 @@ vi.mock("../memory/record-source.tsx", () => ({
 		<div data-testid="source">{[eventId, source, threadId].join("/")}</div>
 	),
 }));
-vi.mock("../memory/memory-file-detail.tsx", () => ({
-	useOpenMemoryFile: () => openFile,
-	useOpenPerson: () => vi.fn(),
-}));
-vi.mock("@yonder/ui-data", async (original) => ({
-	...(await original<typeof import("@yonder/ui-data")>()),
-	usePeopleDirectory: () => ({ data: { people: [] } }),
-}));
+vi.mock("../memory/memory-file-detail.tsx", () => ({ useOpenMemoryFile: () => openFile }));
 vi.mock("../memory/memory-navigation.ts", () => ({ useSourceNavigation: () => ({ target: vi.fn() }) }));
 vi.mock("./recall-media.tsx", () => ({ RecordMedia: () => null }));
 vi.mock("./recall-recording.tsx", () => ({ RecallRecording: () => null }));

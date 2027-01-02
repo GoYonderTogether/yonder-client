@@ -1,5 +1,4 @@
 import type { Message, SystemEvent } from "@yonder/protocol";
-import { questionAnswerText } from "./question-cards.ts";
 import { runSources } from "./run-sources.ts";
 
 /** The fields a cached or queued row adds to a protocol message, as far as drawing one depends on them. */
@@ -53,59 +52,6 @@ export function emptyRowReason(message: Row, rendering: RowRendering = {}): "no-
 		return rendering.systemText(message.system) ? null : "no-system-sentence";
 	}
 	return drawsNothing(message, rendering) ? "no-content" : null;
-}
-
-/** Keep the wire reply for continuation. Its visible card owns the answer in this timeline only. */
-export function questionReceipts(items: readonly Row[], rendering: RowRendering) {
-	const cards = new Map<string, Message>();
-	for (const item of items) {
-		if (item.recalled) continue;
-		const card = item.questionCard;
-		if (
-			card?.answerMessageId &&
-			card.state === "answered" &&
-			!card.setting &&
-			item.senderKind === "bot" &&
-			!emptyRowReason(item, rendering) &&
-			card.answers?.length &&
-			card.answers.every((answer) => {
-				const prompt = card.questions.find((question) => question.id === answer.questionId);
-				return prompt && questionAnswerText(prompt, answer).trim();
-			})
-		)
-			cards.set(card.answerMessageId, item);
-
-		// A later quote needs a jump target. Model recovery and task links can live on the prompt.
-		if (!cards.size) continue;
-		if (item.replyToId) cards.delete(item.replyToId);
-		const run = item.run;
-		if (
-			run &&
-			cards.has(run.userMessageId) &&
-			(run.failureReason === "waiting_model" ||
-				run.failureReason === "model_unavailable" ||
-				run.activity?.some(({ ref }) => ref?.kind === "item"))
-		)
-			cards.delete(run.userMessageId);
-	}
-	return cards;
-}
-
-export function isCardAnswer(message: Row, cards: ReadonlyMap<string, Message>, rendering: RowRendering) {
-	if (!message.questionReply) return false;
-	const card = cards.get(message.id);
-	return (
-		card !== undefined &&
-		message.senderKind === "person" &&
-		message.type === "text" &&
-		message.replyToId === card.id &&
-		message.conversationId === card.conversationId &&
-		!message.editedAt &&
-		!message.recalled &&
-		!message.inRecording &&
-		!message.run &&
-		drawsNothing({ ...message, body: null }, rendering)
-	);
 }
 
 /**

@@ -109,7 +109,6 @@ export type {
 	UpdateItemRequest,
 } from "./chat/items.ts";
 export type { OutwardRequestAction, OutwardRequestCard, OutwardRequestState } from "./chat/outward.ts";
-export type { MessagePersonReferences, PersonTextReference } from "./chat/person-references.ts";
 export type {
 	AnswerQuestionCardRequest,
 	QuestionAnswer,

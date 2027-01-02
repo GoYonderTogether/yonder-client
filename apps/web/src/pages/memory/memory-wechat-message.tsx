@@ -1,9 +1,7 @@
 import type { MemorySource } from "@yonder/protocol";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PersonLinkedText } from "../person-linked-text.tsx";
 import { SourceTag, useSourceTagIdentity } from "../source-tag.tsx";
-import { PersonLinkNavigationContext } from "./memory-entity-link.tsx";
 import { ChatDrawer } from "./timeline/timeline-drawer.tsx";
 
 type Message = Required<Pick<MemorySource, "reference" | "messageAt" | "messageExcerpt" | "messageDirection">>;
@@ -79,21 +77,19 @@ export function WeChatMessageTag({ source, sources }: { source: MemorySource; so
 			id: item.reference.messageId,
 			who: sender[item.messageDirection],
 			self: item.messageDirection === "outgoing",
-			text: <PersonLinkedText text={item.messageExcerpt} />,
+			text: item.messageExcerpt,
 			at: stamp.format(new Date(item.messageAt)),
 		}));
 	return (
 		<>
 			{tag}
-			<PersonLinkNavigationContext.Provider value={{ onBeforeNavigate: () => setSelected(undefined) }}>
-				<ChatDrawer
-					title={`${label} · ${t("memory.citedMessages")}`}
-					brand="wechat"
-					lines={lines}
-					anchor={messageId}
-					onClose={() => setSelected(undefined)}
-				/>
-			</PersonLinkNavigationContext.Provider>
+			<ChatDrawer
+				title={`${label} · ${t("memory.citedMessages")}`}
+				brand="wechat"
+				lines={lines}
+				anchor={messageId}
+				onClose={() => setSelected(undefined)}
+			/>
 		</>
 	);
 }

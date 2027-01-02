@@ -138,12 +138,6 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	offlineLive: "网络已断开，联网后自动同步。",
 	liveUnavailable: "实时转写服务暂不可用。",
 	liveSpeaker: "说话人 {{number}}",
-	audiencePeople: "涉及人物",
-	audienceSpeakers: "发言人",
-	audienceMentioned: "提及",
-	matchingPeople: "已有档案人物",
-	unlinkPerson: "取消关联人物",
-	openPersonProfile: "打开人物档案",
 	camera: "拍照",
 	media: {
 		camera: "摄像头",

@@ -21,7 +21,6 @@ import {
 	memoryFolderRoute,
 	readMemoryView,
 } from "./memory/memory-view.ts";
-import { PersonIdentityPage } from "./memory/person-identity-page.tsx";
 import { RecordsPage, RecordsSidebar } from "./records/records-page.tsx";
 import "./memory/memory.css";
 import "./memory/memory-entry.css";
@@ -127,12 +126,6 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	const folders = useMemoryFolders();
 	const folderName = memoryFolderNames(folders.data?.items ?? []);
 	if (view.kind === "about") return <MemoryAbout key={person?.id} />;
-	if (view.kind === "person")
-		return (
-			<PageFrame>
-				<PersonIdentityPage key={`${person?.id}:${view.entityId}`} entityId={view.entityId} />
-			</PageFrame>
-		);
 	if (view.kind === "file")
 		return (
 			<PageFrame

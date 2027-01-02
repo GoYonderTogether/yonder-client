@@ -1,13 +1,9 @@
 import type { MemoryEntry } from "@yonder/protocol";
 import { useEntityProfile } from "@yonder/ui-data";
-import { createContext, type ReactNode, useContext } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { inlineSourceReferences } from "../source-reference.tsx";
-import { useOpenMemoryFile, useOpenPerson } from "./memory-file-detail.tsx";
-import "./memory-entity-link.css";
-
-/** Allows modals and drawers to close cleanly before navigating to a person page. */
-export const PersonLinkNavigationContext = createContext<{ onBeforeNavigate?: () => void }>({});
+import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 
 export function entityIdOf(target: string): string | null {
 	const match = /^entity:(ent_[0-9A-HJKMNP-TV-Z]{26})$/u.exec(target.trim());
@@ -18,36 +14,24 @@ export function EntityLink({
 	id,
 	text,
 	preferText = false,
-	state,
 }: {
 	id: string;
 	text: string;
 	/** Preserve the authored wording for verbatim quotes; otherwise resolve to the entity's current canonical name. */
 	preferText?: boolean | undefined;
-	/** Optional visual cue: confirmed owner link vs unambiguous automatic match. */
-	state?: "confirmed" | "suggested" | undefined;
 }) {
 	const { t } = useTranslation();
 	const profile = useEntityProfile(id).data;
 	const openFile = useOpenMemoryFile();
-	const openPerson = useOpenPerson();
-	const { onBeforeNavigate } = useContext(PersonLinkNavigationContext);
 	const name = preferText ? text.trim() || profile?.name?.trim() || "" : profile?.name?.trim() || text.trim() || "";
-	const handleClick = () => {
-		onBeforeNavigate?.();
-		if (profile?.path) openFile(profile.path, name);
-		else openPerson(id);
-	};
+	if (!profile?.path) return <span>{name}</span>;
+	const path = profile.path;
 	return (
 		<button
 			type="button"
 			className="memory-entity-link"
-			data-person-state={state}
 			aria-label={t("memory.openEntity", { name })}
-			onClick={(event) => {
-				event.stopPropagation();
-				handleClick();
-			}}
+			onClick={() => openFile(path, name)}
 		>
 			{name}
 		</button>

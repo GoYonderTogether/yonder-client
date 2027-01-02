@@ -110,10 +110,10 @@ test.each(["custom", "tap", "expired"])("private question uses one original subm
 	);
 	await screen.findByRole("img", { name: file.name });
 	if (custom) {
-		fireEvent.click(screen.getByText("说说你的想法"));
+		fireEvent.click(screen.getByText("自己填写"));
 		fireEvent.change(screen.getByRole("textbox"), { target: { value: "  下周  " } });
 		expect(writes).toHaveLength(0);
-		fireEvent.click(screen.getByRole("button", { name: "提交" }));
+		fireEvent.click(screen.getByRole("button", { name: "回复" }));
 	} else fireEvent.click(screen.getByRole("button", { name: "周五" }));
 	await waitFor(() => expect(screen.getByRole("status").textContent).toBe(mode === "expired" ? "error" : "success"));
 	expect(reads).toEqual(mode === "expired" ? ["/v1/messages/q1/question"] : []);

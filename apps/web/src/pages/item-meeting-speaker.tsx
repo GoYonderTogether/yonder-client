@@ -1,12 +1,11 @@
 import { filterContacts } from "@yonder/chat-model";
 import type { MeetingRecord, MeetingTranscriptSpeaker, Member } from "@yonder/protocol";
 import { Avatar, Button, TextInput } from "@yonder/ui-components";
-import { useContacts, useMeetingSpeaker, usePeopleDirectory, usePerson } from "@yonder/ui-data";
+import { useContacts, useMeetingSpeaker, usePerson } from "@yonder/ui-data";
 import { Pencil } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SpeakerDisplay } from "../features/meetings/speaker-display.ts";
-import { EntityLink } from "./memory/memory-entity-link.tsx";
 
 function Friends({ query, select }: { query: string; select: (friend: Member) => void }) {
 	const { t } = useTranslation();
@@ -51,12 +50,9 @@ function EditSpeaker({
 	const { t } = useTranslation();
 	const [name, setName] = useState(label?.name ?? "");
 	const [memberId, setMemberId] = useState(label?.memberId);
-	const [entityId, setEntityId] = useState(label?.entityId);
 	const save = useMeetingSpeaker(id);
 	const input = useId();
 	const picking = !memberId && name.startsWith("@");
-	const peopleQuery = usePeopleDirectory(picking ? "" : name, !picking && !memberId && !entityId);
-	const matchingPeople = (peopleQuery.data?.people ?? []).slice(0, 6);
 	const tooLong = [...name.trim()].length > 50;
 	const valid = !picking && !tooLong && !!name.trim();
 	const editor = useRef<HTMLFieldSetElement>(null);
@@ -80,11 +76,7 @@ function EditSpeaker({
 	}, []);
 	function submit(reset: boolean) {
 		save.mutate(
-			{
-				...speaker,
-				name: reset ? "" : name.trim(),
-				...(!reset && memberId ? { memberId } : !reset && entityId ? { entityId } : {}),
-			},
+			{ ...speaker, name: reset ? "" : name.trim(), ...(!reset && memberId ? { memberId } : {}) },
 			{ onSuccess: close },
 		);
 	}
@@ -114,16 +106,11 @@ function EditSpeaker({
 				onChange={(event) => {
 					setName(event.target.value);
 					setMemberId(undefined);
-					setEntityId(undefined);
 				}}
 				trailing={
 					memberId ? (
 						<Button variant="ghost" size="sm" onClick={() => setMemberId(undefined)}>
 							{t("meetingRecorder.unlinkFriend")}
-						</Button>
-					) : entityId ? (
-						<Button variant="ghost" size="sm" onClick={() => setEntityId(undefined)}>
-							{t("meetingRecorder.unlinkPerson")}
 						</Button>
 					) : (
 						<Button
@@ -146,28 +133,8 @@ function EditSpeaker({
 					select={(friend) => {
 						setName(friend.displayName);
 						setMemberId(friend.id);
-						setEntityId(undefined);
 					}}
 				/>
-			) : !memberId && !entityId && matchingPeople.length > 0 ? (
-				<fieldset className="grid max-h-40 overflow-auto border-0 p-0" aria-label={t("meetingRecorder.matchingPeople")}>
-					{matchingPeople.map((person) => (
-						<Button
-							key={person.id}
-							variant="ghost"
-							size="sm"
-							className="min-w-0 justify-start"
-							onClick={() => {
-								setName(person.name);
-								setEntityId(person.id);
-								setMemberId(undefined);
-							}}
-						>
-							<Avatar size={24} name={person.name} />
-							<span className="truncate">{person.name}</span>
-						</Button>
-					))}
-				</fieldset>
 			) : null}
 			{tooLong || save.isError ? (
 				<span role="alert" className="text-[var(--color-danger)]">
@@ -212,33 +179,17 @@ export function MeetingSpeaker({
 		: t(display === "scoped" ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", { ...speaker });
 	return (
 		<>
-			{label?.entityId ? (
-				<span className="inline-flex max-w-full items-center gap-[var(--spacing-1)]">
-					<EntityLink id={label.entityId} text={label.name} state="confirmed" />
-					<Button
-						variant="ghost"
-						size="sm"
-						className="px-0 text-[var(--color-text-secondary)]"
-						aria-expanded={open}
-						aria-label={t("meetingRecorder.editSpeaker", { name })}
-						onClick={() => setOpen(!open)}
-					>
-						<Pencil size={12} aria-hidden />
-					</Button>
-				</span>
-			) : (
-				<Button
-					variant="ghost"
-					size="sm"
-					className="max-w-full gap-[var(--spacing-1)] px-0 text-[var(--color-text-secondary)]"
-					aria-expanded={open}
-					aria-label={t("meetingRecorder.editSpeaker", { name })}
-					onClick={() => setOpen(!open)}
-				>
-					{label || display !== "quiet" || open ? <strong className="truncate">{name}</strong> : null}
-					<Pencil size={12} aria-hidden />
-				</Button>
-			)}
+			<Button
+				variant="ghost"
+				size="sm"
+				className="max-w-full gap-[var(--spacing-1)] px-0 text-[var(--color-text-secondary)]"
+				aria-expanded={open}
+				aria-label={t("meetingRecorder.editSpeaker", { name })}
+				onClick={() => setOpen(!open)}
+			>
+				{label || display !== "quiet" || open ? <strong className="truncate">{name}</strong> : null}
+				<Pencil size={12} aria-hidden />
+			</Button>
 			{open ? (
 				<EditSpeaker
 					key={`${meeting.id}:${speaker.batch}:${speaker.number}`}

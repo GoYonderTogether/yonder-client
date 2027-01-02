@@ -11,7 +11,7 @@ import {
 import { MessageRun, MessageTime } from "@yonder/chat-presentation";
 import type { Conversation, Member } from "@yonder/protocol";
 import { Avatar } from "@yonder/ui-components";
-import { type CachedMessage, useConversationPersonReferences } from "@yonder/ui-data";
+import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { RotateCcw } from "lucide-react";
@@ -110,9 +110,6 @@ export function ConversationMessages({
 	const notice = useAppNotice();
 	const draft = useContext(ComposerQuoteContext);
 	const ownedBotChat = isOwnedBotChat(conversation, person, bot, contacts);
-	const isPrivateMainChat =
-		ownedBotChat && conversation.kind !== "group" && !conversation.visit && conversation.isPrimary;
-	const personRefsByMessage = useConversationPersonReferences(conversation.id, items, isPrivateMainChat);
 	const senderName = (id: string) =>
 		conversation.members.find((member) => member.memberId === id)?.displayName ||
 		(id === person?.id ? person.displayName : id === bot?.id ? bot.displayName : undefined) ||
@@ -405,10 +402,6 @@ export function ConversationMessages({
 					windowed={windowed && menuId !== message.id}
 					self={self}
 					{...actions}
-					personReferences={(() => {
-						const entry = personRefsByMessage.get(message.id);
-						return entry && entry.version === message.version ? entry.references : undefined;
-					})()}
 					recordingQuote={
 						message.recordingQuote &&
 						person &&

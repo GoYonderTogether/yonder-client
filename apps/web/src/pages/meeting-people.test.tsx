@@ -58,7 +58,6 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useData: () => ({ storage }),
 	useMeeting: () => query,
 	usePerson: () => (owner ? { id: owner } : undefined),
-	useEntityProfile: () => ({ data: undefined }),
 	useMemoryActions: () => ({ remove: { mutate: remove } }),
 	useApi: () => ({ memoryDays, memoryEntry, meetingPersonEntries }),
 }));

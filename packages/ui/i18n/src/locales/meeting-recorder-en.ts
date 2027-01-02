@@ -137,12 +137,6 @@ export const meetingRecorderEn = {
 	offlineLive: "Offline. Sync will resume when connected.",
 	liveUnavailable: "Live transcription is temporarily unavailable.",
 	liveSpeaker: "Speaker {{number}}",
-	audiencePeople: "People",
-	audienceSpeakers: "Speakers",
-	audienceMentioned: "Mentioned",
-	matchingPeople: "Known people",
-	unlinkPerson: "Unlink person",
-	openPersonProfile: "Open profile",
 	camera: "Take a photo",
 	media: {
 		camera: "Camera",

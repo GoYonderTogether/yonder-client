@@ -1,7 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { MeetingRecord, Message } from "@yonder/protocol";
 import { conversation, isolateChat, message, recordingTask } from "./chat-fixture.ts";
-import { settleQuestion } from "./fixtures/interaction-cards.ts";
 
 /**
  * The menu on richer messages in the owner's Bot chat at `/ai`: a recording card is a button that
@@ -107,9 +106,6 @@ test("recording cards offer a context menu and open their note on click; recordi
 
 test("file-only bubble has download but not copy; question card does not inherit the menu", async ({ page }) => {
 	await isolateChat(page, { items: [question, attachment] });
-	await page.route(`**/v1/messages/${question.id}/question`, (route) =>
-		route.fulfill({ json: settleQuestion(question, route.request().postDataJSON()) }),
-	);
 	await page.route("**/v1/attachments/grouped-txt/download?*", (route) =>
 		route.fulfill({ json: { url: "https://media.test/grouped-note.txt" } }),
 	);
@@ -122,13 +118,11 @@ test("file-only bubble has download but not copy; question card does not inherit
 	);
 	await page.goto("/ai");
 	const choice = entry(page, question).getByRole("radio", { name: "整理清单" });
-	const label = entry(page, question).getByText("整理清单", { exact: true });
-	await label.click({ button: "right" });
+	await choice.click({ button: "right" });
 	await expect(menu(page)).toBeHidden();
 	await expect(choice).toBeEnabled();
-	await label.click();
+	await choice.check();
 	await expect(choice).toBeChecked();
-	await expect(choice).toBeDisabled();
 	const tile = entry(page, attachment).locator('[data-attachment-id="grouped-txt"] button');
 	await tile.click({ button: "right" });
 	const files = actionGroups(page).filter({ has: page.getByRole("menuitem", { name: "下载", exact: true }) });

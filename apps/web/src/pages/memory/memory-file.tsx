@@ -27,7 +27,6 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile, memoryFileRoute } from "./memory-view.ts";
 import { VisibilityControl } from "./memory-visibility.tsx";
 import { relativeTime, useAuthorName } from "./memory-who.ts";
-import { PersonIdentitySection } from "./person-identity-section.tsx";
 import { excerptBody, ShareExcerpt } from "./share-excerpt.tsx";
 
 const SOURCE_ICONS = { meeting: RecordingGlyph, subtask: TaskGlyph, schedule: TaskGlyph } as const;
@@ -195,7 +194,6 @@ function FileBody({
 						{!archived && file.userEdited ? <UserEditedBadge path={file.path} /> : null}
 					</div>
 					{entityPage ? <EntityAnswers id={entityPage.id} /> : null}
-					{entityPage && file.path.startsWith("/people/") ? <PersonIdentitySection entityId={entityPage.id} /> : null}
 					{file.sources.length ? <FileSources file={file} /> : null}
 					{archived ? (
 						originalPath ? (

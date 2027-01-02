@@ -28,6 +28,4 @@ export interface CustomRecordView {
 	direction: "incoming" | "outgoing" | "unknown";
 	context: CustomRecordContext;
 	text: string;
-	senderEntityId?: string;
-	threadEntityId?: string;
 }

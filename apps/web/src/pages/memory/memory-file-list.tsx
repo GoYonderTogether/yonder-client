@@ -1,9 +1,7 @@
 import type { MemoryFileSummary } from "@yonder/protocol";
 import { EmptyState, FolderGlyph, ListGroup, ListRow } from "@yonder/ui-components";
-import { useMemoryFiles, useMemoryFolders, usePeopleDirectory } from "@yonder/ui-data";
-import { UserRound } from "lucide-react";
+import { useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { useMinute } from "./memory-format.ts";
 import { MemoryError, MemoryLoading } from "./memory-status.tsx";
 import {
@@ -11,7 +9,6 @@ import {
 	groupPrefix,
 	isArchivedMemoryFile,
 	memoryFolderNames,
-	memoryPersonRoute,
 	NOTE_GROUPS,
 } from "./memory-view.ts";
 import { VisibilityMark } from "./memory-visibility.tsx";
@@ -94,11 +91,8 @@ export function MemoryFileList({
 }) {
 	const { t, i18n } = useTranslation();
 	const now = useMinute();
-	const navigate = useNavigate();
 	const query = useMemoryFiles();
 	const folders = useMemoryFolders();
-	const isPeopleRoot = group === "people" && !directory;
-	const peopleDirectory = usePeopleDirectory("", isPeopleRoot);
 	const folderName = memoryFolderNames(folders.data?.items ?? []);
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (query.error) return <MemoryError error={query.error} retry={() => void query.refetch()} />;
@@ -113,17 +107,12 @@ export function MemoryFileList({
 			? [{ key: "archived", heading: t("memory.archivedFolder"), files: matches }]
 			: groupFiles(matches, t)
 		: [];
-	const fileTitles = new Set(matches.map((f) => f.title.trim()));
-	const unpagedPeople = isPeopleRoot
-		? (peopleDirectory.data?.people ?? []).filter((p) => !fileTitles.has(p.name.trim()))
-		: [];
-	if ((!directoryPrefix || !groups.length || (group === "archived" && !matches.length)) && !unpagedPeople.length)
+	if (!directoryPrefix || !groups.length || (group === "archived" && !matches.length))
 		return <EmptyState icon={<FolderGlyph size={24} />} title={t("memory.noFiles")} />;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-5)] py-[var(--spacing-2)]">
 			{groups.map((sub) => {
-				const first = (file: MemoryFileSummary) =>
-					directoryPrefix ? file.path.slice(directoryPrefix.length).split("/") : [file.path];
+				const first = (file: MemoryFileSummary) => file.path.slice(directoryPrefix.length).split("/");
 				const folders =
 					group === "digests"
 						? []
@@ -165,20 +154,6 @@ export function MemoryFileList({
 					</ListGroup>
 				);
 			})}
-			{unpagedPeople.length > 0 ? (
-				<ListGroup title={t("memory.personOtherPeople")}>
-					{unpagedPeople.map((person) => (
-						<ListRow
-							key={person.id}
-							title={person.name}
-							subtitle={person.relation}
-							leading={<UserRound size={20} aria-hidden />}
-							chevron
-							onClick={() => navigate(memoryPersonRoute(person.id), { state: { fromFileLink: true } })}
-						/>
-					))}
-				</ListGroup>
-			) : null}
 		</div>
 	);
 }
