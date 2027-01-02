@@ -1,4 +1,4 @@
-// Only promote-stable invokes this, after verifying Latest, the tag SHA and the upload receipt.
+// Invoked by ios-release after uploading the TestFlight build and saving its upload receipt.
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";

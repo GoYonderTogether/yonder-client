@@ -236,21 +236,12 @@ test("Apple quota error is sanitized and retry reuses all confirmed changes", as
 	);
 });
 
-test("only stable promotion calls the review job after Latest with exact SHA and upload receipt", () => {
+test("ios-release uploads the build receipt and invokes testflight-review.mjs", () => {
 	const load = (name) => readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), "utf8");
-	const promote = load("promote-stable");
 	const ios = load("ios-release");
-	assert.match(promote, /--latest\s+[\s\S]*ios:\s+needs: promote/);
-	assert.match(promote, /expected_commit: \$\{\{ needs.promote.outputs.sha \}\}\s+stable_testflight: true/);
-	assert.match(
-		promote,
-		/needs: \[promote, ios\][\s\S]*needs.ios.result == 'skipped' && needs.promote.outputs.uploaded == 'true'/,
-	);
-	assert.match(promote, /releases\/latest[\s\S]*commits\/\$TAG[\s\S]*gh release download[\s\S]*testflight-review.mjs/);
-	assert.match(ios, /TESTFLIGHT_INTERNAL: .*inputs.testflight_internal \|\| github.ref_type == 'tag'/);
-	assert.match(ios, /ref: .*inputs.stable_testflight && inputs.expected_commit \|\| github.sha/);
-	assert.doesNotMatch(ios.split("  workflow_dispatch:")[1].split("  release:")[0], /stable_testflight/);
-	assert.doesNotMatch(load("release") + ios, /testflight-review.mjs/);
+	assert.match(ios, /ref: \$\{\{ inputs\.expected_commit \}\}/);
+	assert.match(ios, /gh release upload "\$TAG" "\$RUNNER_TEMP\/testflight-upload\.json"/);
+	assert.match(ios, /node scripts\/release\/testflight-review\.mjs --receipt "\$RUNNER_TEMP\/testflight-upload\.json"/);
 });
 
 test("omitted relationship is verified by exact group membership and incomplete reads cannot assign", async () => {

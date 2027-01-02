@@ -178,10 +178,6 @@ async function prepare(
 				conversationId: conversation.id,
 			},
 		);
-	if (platform === "ios" && !absent)
-		await page.route("**/v1/me/update-channel", (route) =>
-			route.fulfill({ json: { betaEnabled: true, channel: "beta" } }),
-		);
 	const post: unknown[] = [];
 	const get: string[] = [];
 	await page.route("**/v1/devices/update**", async (route) => {
@@ -473,23 +469,6 @@ test.describe("Android", () => {
 	});
 });
 
-test.describe("iOS", () => {
-	test.use(ios);
-	test("an eligible account opens only the confirmed Apple invitation upon explicit click", async ({ page }, info) => {
-		const { notice, get } = await prepare(page, "ios");
-		await assertSingleLine(notice, "打开 TestFlight");
-		expect(get).toContain("testflight-internal");
-		expect(await calls(page)).not.toContain(`plugin:opener|open_url ${testFlight}`);
-		await page.screenshot({
-			path: info.outputPath("06-ios-testflight-ready.png"),
-			animations: "disabled",
-			scale: "css",
-		});
-		await notice.getByRole("button", { name: "打开 TestFlight" }).click();
-		await expect.poll(() => calls(page)).toContain(`plugin:opener|open_url ${testFlight}`);
-	});
-});
-
 test.describe("Web", () => {
 	test.use(desktop);
 	test("a data-free socket hint and subsequent reconnect both refresh the authenticated offer", async ({ page }) => {
@@ -596,91 +575,4 @@ test.describe("Web", () => {
 		await expect(text).toHaveValue("不能丢掉的本地草稿。");
 		expect(navigated).toBe(false);
 	});
-});
-
-test("a granted account can enter and leave the beta with its chat intact, while ordinary accounts stay stable", async ({
-	page,
-	browser,
-}, info) => {
-	const history = "正式版和测试版都能打开这条原有消息。";
-	let channel: "stable" | "beta" = "stable";
-	let betaEnabled = true;
-	let newestStable = false;
-	await isolateChat(page, { items: [message("shared-preview-history", history, true)] });
-	await page.route("**/v1/me/update-channel", async (route) => {
-		if (route.request().method() === "PUT") {
-			const desired = (route.request().postDataJSON() as { channel: "stable" | "beta" }).channel;
-			channel = betaEnabled ? desired : "stable";
-		}
-		await route.fulfill({ json: { betaEnabled, channel } });
-	});
-	await page.route("**/v1/devices/update?*", (route) => {
-		const query = new URL(route.request().url()).searchParams;
-		return route.fulfill({
-			json: {
-				release:
-					newestStable && query.get("channel") === "beta"
-						? { id: "newest-stable", platform: "web", channel: "stable", version }
-						: null,
-			},
-		});
-	});
-	await page.goto("/beta/me/about?beta-setup=1");
-	const selectBeta = () => page.getByRole("switch", { name: "接收测试版" });
-	await expect(selectBeta()).toBeVisible();
-	await expect(selectBeta()).not.toBeChecked();
-	await selectBeta().click();
-	await expect(page).toHaveURL(/\/beta\/me\/about$/);
-	await expect(selectBeta()).toBeChecked();
-	await page.screenshot({ path: info.outputPath("beta-update-settings.png"), animations: "disabled" });
-	await page.goto("/beta/ai");
-	await expect(page.getByText(history)).toBeVisible();
-	newestStable = true;
-	await page.reload();
-	const offer = page.getByRole("button", { name: "打开正式版" });
-	await expect(offer).toBeVisible();
-	await page.screenshot({ path: info.outputPath("beta-offered-newer-stable.png"), animations: "disabled" });
-	await offer.click();
-	await expect(page).toHaveURL(/\/ai$/);
-	await expect(page).not.toHaveURL(/\/beta\//);
-	await expect(page.getByText(history)).toBeVisible();
-	await page.goto("/me/about");
-	await expect(selectBeta()).toBeChecked();
-
-	await page.goto("/beta/me/about");
-	await selectBeta().click();
-	await expect(page).toHaveURL(/\/me\/about$/);
-	await expect(page).not.toHaveURL(/\/beta\//);
-	await expect(selectBeta()).not.toBeChecked();
-	await page.goto("/ai");
-	await expect(page.getByText(history)).toBeVisible();
-
-	await page.goto("/beta/me/about?beta-setup=1");
-	await selectBeta().click();
-	await expect(page).toHaveURL(/\/me\/about$/);
-	await expect(page).not.toHaveURL(/\/beta\//);
-	await expect(selectBeta()).toBeChecked();
-
-	await page.goto("/beta/ai");
-	await expect(page.getByText(history)).toBeVisible();
-	betaEnabled = false;
-	channel = "stable";
-	await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-	await expect(page).toHaveURL(/\/ai$/);
-	await expect(page).not.toHaveURL(/\/beta\//);
-	await expect(page.getByText(history)).toBeVisible();
-
-	const ordinaryContext = await browser.newContext({ baseURL: new URL(page.url()).origin });
-	try {
-		const ordinary = await ordinaryContext.newPage();
-		await isolateChat(ordinary, { items: [] });
-		await ordinary.route("**/v1/me/update-channel", (route) =>
-			route.fulfill({ json: { betaEnabled: false, channel: "stable" } }),
-		);
-		await ordinary.goto("/beta/me/about?beta-setup=1");
-		await expect(ordinary).not.toHaveURL(/\/beta\//);
-		await expect(ordinary.getByRole("switch", { name: "接收测试版" })).toHaveCount(0);
-	} finally {
-		await ordinaryContext.close();
-	}
 });

@@ -19,20 +19,15 @@ function packageKeys(version) {
 	};
 }
 
-function snapshotKey(target, version) {
-	const [directory, file] = targets[target].manifest.split("/");
-	return `beta/${directory}/${version}/${file}`;
-}
-
 function keyVersion(key) {
-	return /^(?:beta\/)?(?:desktop\/|android\/(?:yonder-)?)(0\.\d+\.\d{8})[/.]/.exec(key)?.[1];
+	return /^(?:desktop\/|android\/(?:yonder-)?)(0\.\d+\.\d{8})[/.]/.exec(key)?.[1];
 }
 
 function newest(versions, count) {
 	return [...new Set(versions)].sort((a, b) => compareVersions(b, a)).slice(0, count);
 }
 
-export function retentionPlan({ objects, publishedStable, stableLive, betaLive, webLive }) {
+export function retentionPlan({ objects, publishedStable, stableLive, webLive }) {
 	const allTargets = Object.keys(targets);
 	const variants = [...new Set([...objects.keys()].map(keyVersion).filter(Boolean))];
 	const hasPackages = (target, version) => packageKeys(version)[target].every((key) => objects.get(key) > 0);
@@ -40,35 +35,23 @@ export function retentionPlan({ objects, publishedStable, stableLive, betaLive, 
 	if (!stable.length || stable.some((version) => !allTargets.every((target) => hasPackages(target, version)))) {
 		throw new Error("正式版留存所需的安装包不齐，暂停 OSS 清理");
 	}
-	const beta = newest(
-		variants.filter((version) =>
-			allTargets.every(
-				(target) =>
-					compareVersions(version, betaLive[target]) <= 0 &&
-					objects.get(snapshotKey(target, version)) > 0 &&
-					hasPackages(target, version),
-			),
-		),
-		2,
-	);
-	if (beta.length < 2) throw new Error("可核对的测试版不足两个，暂停 OSS 清理");
 	for (const target of allTargets) {
-		if (!hasPackages(target, stableLive[target]) || !hasPackages(target, betaLive[target])) {
+		if (!hasPackages(target, stableLive[target])) {
 			throw new Error(`${target} 的线上更新仍缺安装包，暂停 OSS 清理`);
 		}
 	}
-	const keep = new Set([...stable, ...beta, ...Object.values(stableLive), ...Object.values(betaLive), ...webLive]);
+	const keep = new Set([...stable, ...Object.values(stableLive), ...webLive]);
 	const obsolete = [];
 	for (const version of variants) {
 		if (keep.has(version)) continue;
 		const packages = packageKeys(version);
 		for (const target of allTargets) {
 			// Each platform publisher rejects older versions. A newer build may still be publishing.
-			if (compareVersions(version, betaLive[target]) >= 0) continue;
-			obsolete.push(...[...packages[target], snapshotKey(target, version)].filter((key) => objects.has(key)));
+			if (compareVersions(version, stableLive[target]) >= 0) continue;
+			obsolete.push(...packages[target].filter((key) => objects.has(key)));
 		}
 	}
-	return { stable, beta, keep: [...keep], obsolete };
+	return { stable, keep: [...keep], obsolete };
 }
 
 export function parseObjectPage(body) {
@@ -179,16 +162,14 @@ async function deleteObject(key, credentials) {
 async function main(args) {
 	if (args.length && (args.length !== 1 || args[0] !== "--apply")) throw new Error("只支持 --apply，默认仅预览");
 	const credentials = readCredentials();
-	const [stableLive, betaLive, webLive] = await Promise.all([
+	const [stableLive, webLive] = await Promise.all([
 		liveVersions("", credentials),
-		liveVersions("beta/", credentials),
-		Promise.all([webVersion("/version.json"), webVersion("/beta/version.json")]),
+		Promise.all([webVersion("/version.json")]),
 	]);
 	const objects = await listObjects(credentials);
 	const { obsolete, ...summary } = retentionPlan({
 		objects,
 		stableLive,
-		betaLive,
 		webLive,
 		publishedStable: githubStableReleases(),
 	});

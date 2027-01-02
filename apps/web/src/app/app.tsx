@@ -46,8 +46,6 @@ import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
 import { currentPlatform, isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
 import { PhotoRotations, photoRotations } from "../preview/photo-rotation.tsx";
-import { BetaWebAccess } from "../updates/beta-web-access.tsx";
-import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
 import { ConnectorContinuationNotices } from "./connector-continuation-notices.tsx";
 import { DesktopUiSizeShortcuts } from "./desktop-ui-size-shortcuts.tsx";
@@ -205,7 +203,6 @@ function Localised() {
 					owner={signedIn && !isContactWindow() ? personId : undefined}
 					offersEnabled={backgroundReady}
 					devicePlatform={device.platform}
-					activePreview={!isTauri() && browserBeta(window.location.pathname)}
 				>
 					<UpdateProvider owner={signedIn ? personId : undefined}>
 						{signedIn && personId && backgroundReady ? (
@@ -216,11 +213,9 @@ function Localised() {
 								appVersion={device.appVersion}
 							/>
 						) : null}
-						<BetaWebAccess owner={signedIn ? personId : undefined}>
-							<PhotoRotations.Provider value={rotations}>
-								<AppRouter />
-							</PhotoRotations.Provider>
-						</BetaWebAccess>
+						<PhotoRotations.Provider value={rotations}>
+							<AppRouter />
+						</PhotoRotations.Provider>
 					</UpdateProvider>
 				</UpdateOfferProvider>
 			</AppNoticeProvider>

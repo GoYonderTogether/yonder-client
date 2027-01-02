@@ -16,7 +16,6 @@ import { createUpdater } from "./state.ts";
 vi.mock("./provider.tsx", () => ({
 	useUpdater: vi.fn(),
 	useOfferedUpdate: vi.fn(() => null),
-	useUpdateSettings: () => null,
 }));
 vi.mock("../lib/local-files.ts", () => ({
 	useLocalFilesContext: () => ({ ownerId: "owner", deviceId: "device", sessionId: "session" }),

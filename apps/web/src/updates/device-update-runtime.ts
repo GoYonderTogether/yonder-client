@@ -9,7 +9,7 @@ import {
 	executeDeviceUpdate,
 	type RestartItem,
 } from "./device-update.ts";
-import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
+import { useOfferedUpdate, useUpdater } from "./provider.tsx";
 
 export type { RestartItem };
 
@@ -92,8 +92,6 @@ const RETRY_INTERVAL_MS = 1000;
 export function useDeviceUpdate(platform: string) {
 	const updater = useUpdater();
 	const readOffer = useOfferedUpdate()?.readOffer;
-	const settings = useUpdateSettings()?.state;
-	const appleChannel = settings?.data?.channel ?? "stable";
 	const context = useLocalFilesContext();
 	const active = useRef(false);
 	const state = useRef<DeviceUpdateState | undefined>(undefined);
@@ -107,7 +105,7 @@ export function useDeviceUpdate(platform: string) {
 		record?: (signal: DiagnosticSignal) => void,
 	) => {
 		if (!updater && (platform !== "ios" || !readOffer)) return { state: "unsupported" as const };
-		if (active.current || (platform === "ios" && settings?.isPending)) return { state: "busy" as const };
+		if (active.current) return { state: "busy" as const };
 		active.current = true;
 		const isCurrent = () =>
 			isSessionCurrent() && latest.current.updater === updater && latest.current.readOffer === readOffer;
@@ -159,13 +157,12 @@ export function useDeviceUpdate(platform: string) {
 				updater,
 				readOffer: async () => {
 					if (!readOffer) return null;
-					if (platform === "ios" && appleChannel === "stable") {
+					if (platform === "ios") {
 						const { getIdentifier } = await import("@tauri-apps/api/app");
 						if ((await getIdentifier()) !== "net.yonderbot.app") return null;
 					}
 					return isCurrent() ? readOffer(undefined, true) : null;
 				},
-				appleChannel,
 				isCurrent,
 				canInstall,
 				waitForIdle,

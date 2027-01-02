@@ -1,5 +1,5 @@
-# 构建签名 APK，锁定版本 tag；正式草稿只暂存产物，测试版推进 OSS 测试清单。
-name: Android beta release
+# 构建签名 APK，锁定版本 tag，直接发布正式版 APK 与更新清单。
+name: Android release
 
 on:
   workflow_dispatch:
@@ -21,10 +21,6 @@ on:
         description: 从已有 GitHub Release 取签名 APK，仅补发 OSS
         type: boolean
         default: false
-      stage_only:
-        description: 为正式发布草稿暂存签名产物，无渠道更新
-        type: boolean
-        default: false
 
 env:
   YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
@@ -34,7 +30,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-beta-release
+  group: android-release
   cancel-in-progress: false
 
 jobs:
@@ -42,9 +38,6 @@ jobs:
     name: Signed Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.reuse_signed_apk && 180 || 60 }}
-    env:
-      VITE_YONDER_BUILD_CHANNEL: ${{ inputs.stage_only && 'stable' || 'beta' }}
-      ANDROID_PUBLICATION: ${{ inputs.stage_only && '--stage-only' || '--beta' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,16 +53,15 @@ jobs:
           SOURCE_TAG="v${SOURCE_TAG#v}"
           [[ "$SOURCE_TAG" =~ ^v0[.][0-9]+[.][0-9]{8}$ ]] || exit 1
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$TARGET_SHA" = "$(git rev-parse HEAD)" ]] || exit 1
-          [[ "$GITHUB_REF" = refs/heads/main || ( "$GITHUB_REF" = "refs/tags/$SOURCE_TAG" && "$GITHUB_SHA" = "$TARGET_SHA" ) ]] || exit 1
+          [[ "$GITHUB_REF" = refs/heads/production || ( "$GITHUB_REF" = "refs/tags/$SOURCE_TAG" && "$GITHUB_SHA" = "$TARGET_SHA" ) ]] || exit 1
           [[ "$(git rev-parse --verify "refs/tags/$SOURCE_TAG^{commit}")" = "$TARGET_SHA" ]] || exit 1
-          git merge-base --is-ancestor "$TARGET_SHA" origin/main
+          git merge-base --is-ancestor "$TARGET_SHA" origin/production
       # 版本只在这里确定并写进 GITHUB_ENV：apps/desktop 不在 npm workspaces，bump-versions.mjs 不改它的
       # package.json / tauri.conf.json，所以不从仓库文件读版本，后面各步一律用 $VERSION。
       - name: 核对 tag → 提交并确定版本
         env:
           INPUT_VERSION: ${{ inputs.version }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
@@ -80,11 +72,6 @@ jobs:
             exit 1
           }
           head_sha="$(git rev-parse HEAD)"
-          expected_state=beta
-          if [ "$STAGE_ONLY" = true ]; then
-            [ -n "$EXPECTED_COMMIT" ] || { echo "::error::正式产物需要明确的 expected_commit"; exit 1; }
-            expected_state=stable-draft
-          fi
           if [ -n "$EXPECTED_COMMIT" ]; then
             [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_commit 不是 40 位 SHA"; exit 1; }
             [ "$head_sha" = "$EXPECTED_COMMIT" ] || {
@@ -93,8 +80,8 @@ jobs:
             }
           fi
           state="$(gh release view "$tag" --json isDraft,isPrerelease --jq \
-            'if .isDraft and (.isPrerelease | not) then "stable-draft" elif (.isDraft | not) and .isPrerelease then "beta" else "other" end')"
-          [ "$state" = "$expected_state" ] || { echo "::error::$tag 的发布状态为 $state，要求 $expected_state"; exit 1; }
+            'if (.isDraft | not) and (.isPrerelease | not) then "published" else "other" end')"
+          [ "$state" = published ] || { echo "::error::$tag 的发布状态为 $state，要求 published"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
           echo "版本 ${version}，tag ${tag}，提交 $head_sha"
@@ -247,7 +234,7 @@ jobs:
           node scripts/release/android-native.mjs "$NDK_BIN" dist-android/yonder-android.apk
           aapt="$(dirname "$apksigner")/aapt"
           [ -x "$aapt" ] || { echo "::error::build-tools 里没有 aapt，无法读取 APK 版本"; exit 1; }
-          node scripts/release/android.mjs "$ANDROID_PUBLICATION" --version "$VERSION" --apk dist-android/yonder-android.apk --aapt "$aapt" --dry-run
+          node scripts/release/android.mjs --version "$VERSION" --apk dist-android/yonder-android.apk --aapt "$aapt" --dry-run
           node scripts/release/android-push.mjs "$(dirname "$apksigner")/aapt2" dist-android/yonder-android.apk
           sha256sum dist-android/yonder-android.apk
           ls -l dist-android/yonder-android.apk
@@ -280,7 +267,7 @@ jobs:
           [ -n "$aapt" ] || { echo "::error::build-tools 里没有 aapt，无法读取 APK 版本"; exit 1; }
           minimum=()
           [ -z "$MIN_SUPPORTED_VERSION" ] || minimum=(--min-supported-version "$MIN_SUPPORTED_VERSION")
-          node scripts/release/android.mjs "$ANDROID_PUBLICATION" --version "$VERSION" \
+          node scripts/release/android.mjs --version "$VERSION" \
             --apk dist-android/yonder-android.apk --aapt "$aapt" --notes "$notes" "${minimum[@]}" "${publication[@]}"
 
       - name: 清理签名材料

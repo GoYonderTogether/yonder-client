@@ -9,7 +9,7 @@ test("update offers are platform/channel scoped and cannot reload older or untru
 	).toEqual(candidate);
 	expect(readUpdateOffer({ release: candidate }, "android", "stable", "0.3.98")).toBeNull();
 	expect(readUpdateOffer({ release: candidate }, "web", "stable", "0.3.99")).toBeNull();
-	expect(readUpdateOffer({ release: candidate }, "web", "testflight-internal", "0.3.98")).toBeNull();
+	expect(readUpdateOffer({ release: candidate }, "web", "testflight-public", "0.3.98")).toBeNull();
 	expect(readUpdateOffer({ release: null }, "web", "stable", "0.3.98")).toBeNull();
 });
 
@@ -24,34 +24,18 @@ test("TestFlight accepts only an exact HTTPS Apple invitation approved by the se
 		"https://testflight.apple.com/join/AbcD1234/extra",
 	])
 		expect(trustedTestFlightUrl(bad)).toBeUndefined();
-	const ios = { ...candidate, platform: "ios", channel: "testflight-internal" };
-	expect(readUpdateOffer({ release: ios }, "ios", "testflight-internal", "0.3.98")).toBeNull();
-	expect(readUpdateOffer({ release: { ...ios, url } }, "ios", "testflight-internal", "0.3.98")).toEqual({
-		...ios,
-		url,
-	});
 });
 
 test.each(["web", "macos", "windows", "android"] as const)(
-	"%s accepts a newer stable or beta for beta opt-in, and stable only otherwise",
+	"%s accepts a newer stable build only",
 	(platform) => {
-		for (const channel of ["stable", "beta"] as const) {
-			const release = { ...candidate, id: channel, platform, channel };
-			expect(readUpdateOffer({ release }, platform, "beta", "0.3.98", "beta")).toEqual(release);
-			expect(readUpdateOffer({ release }, platform, "stable", "0.3.98")).toEqual(channel === "stable" ? release : null);
-			expect(readUpdateOffer({ release }, platform, "beta", release.version, "beta")).toBeNull();
-		}
+		const stable = { ...candidate, id: "stable", platform, channel: "stable" };
+		const beta = { ...candidate, id: "beta", platform, channel: "beta" };
+		expect(readUpdateOffer({ release: stable }, platform, "stable", "0.3.98")).toEqual(stable);
+		expect(readUpdateOffer({ release: beta }, platform, "stable", "0.3.98")).toBeNull();
+		expect(readUpdateOffer({ release: stable }, platform, "stable", stable.version)).toBeNull();
 	},
 );
-
-test("only an explicit stable check on installed beta permits an older stable Web or desktop build", () => {
-	const release = { ...candidate, version: "0.3.97" };
-	expect(readUpdateOffer({ release }, "web", "beta", "0.3.98", "beta")).toBeNull();
-	expect(readUpdateOffer({ release }, "web", "stable", "0.3.98", "beta")).toEqual(release);
-	expect(readUpdateOffer({ release }, "web", "beta", "0.3.98")).toBeNull();
-	const android = { ...release, platform: "android" };
-	expect(readUpdateOffer({ release: android }, "android", "stable", "0.3.98", "beta")).toBeNull();
-});
 
 test("App Store accepts only a strictly newer iOS marketing version and the pinned HTTPS listing", () => {
 	const release = {
@@ -63,7 +47,7 @@ test("App Store accepts only a strictly newer iOS marketing version and the pinn
 	};
 	expect(readUpdateOffer({ release }, "ios", "stable", "0.3.26120301")).toEqual(release);
 	for (const current of ["1.0.0", "1.0.1"]) {
-		expect(readUpdateOffer({ release }, "ios", "stable", current, "beta")).toBeNull();
+		expect(readUpdateOffer({ release }, "ios", "stable", current)).toBeNull();
 	}
 	for (const url of [
 		"https://apps.apple.com@evil.example/cn/app/id6829804055",
@@ -95,7 +79,6 @@ test("public TestFlight requires the newer matching iOS build and the exact publ
 		{ build: "26122208.1" },
 		{ build: "26122207" },
 		{ build: "26122207.2" },
-		{ channel: "testflight-internal" },
 		{ channel: "stable" },
 		{ platform: "android" },
 		{ url: "https://testflight.apple.com/join/Abcd1234" },
@@ -105,20 +88,18 @@ test("public TestFlight requires the newer matching iOS build and the exact publ
 		expect(read({ ...release, ...changes })).toBeNull();
 });
 
-test("only the explicitly marked public iOS build overrides stable or beta, never isolated builds", async () => {
+test("only the explicitly marked public iOS build enables TestFlight updates, never isolated builds", async () => {
 	vi.stubGlobal("__YONDER_VERSION__", "0.3.26122206");
 	vi.resetModules();
 	try {
 		const { updateOfferChannel } = await import("./update-offer.ts");
 		expect(updateOfferChannel("ios")).toBeNull();
-		expect(updateOfferChannel("ios", "beta")).toBe("testflight-internal");
 		vi.stubEnv("VITE_YONDER_UPDATE_CHANNEL", "testflight-public");
 		expect(updateOfferChannel("ios")).toBeNull();
 		vi.stubEnv("VITE_YONDER_TESTFLIGHT_BUILD", "26122205.1");
 		expect(updateOfferChannel("ios")).toBeNull();
 		vi.stubEnv("VITE_YONDER_TESTFLIGHT_BUILD", "26122206.1");
 		expect(updateOfferChannel("ios")).toBe("testflight-public");
-		expect(updateOfferChannel("ios", "beta")).toBe("testflight-public");
 		expect(updateOfferChannel("android")).toBe("stable");
 		vi.stubEnv("VITE_YONDER_ENVIRONMENT", "internal");
 		expect(updateOfferChannel("ios")).toBeNull();

@@ -1,42 +1,26 @@
-# 发版走 CI：由这里统一包版本、写 CHANGELOG、打 tag、推 main 并建 Release。
-# 顺序固定：发版提交直接接在 main tip 上 → 构建打包 → 原子推送 tag 与 main → 最后建 Release。
-# 默认发布测试版。正式候选先构建产物并保留草稿，通过验收后再由 promote-stable.yml 晋升。
+# 发版走 CI：由这里统一包版本、写 CHANGELOG、打 tag、推 main 并建正式 Release。
+# 顺序固定：发版提交直接接在 main tip 上 → 构建打包 → 原子推送 tag 与 main → 公开正式 Release → 派发各端发布。
 name: Prepare client release
 
 on:
   workflow_dispatch:
     inputs:
       ref:
-        description: 发布来源仅允许 main
+        description: 发布来源仅允许 production
         required: false
-        default: main
+        default: production
         type: string
       version:
         description: 显式版本号 0.<minor>.<YYMMDDNN>，留空按当天序号递增
         required: false
         default: ""
         type: string
-      require_ci:
-        description: 正式草稿也先等待源码 CI 成功（测试版始终等待）
-        required: false
-        default: false
-        type: boolean
       expected_sha:
         description: 已验证的 main 完整提交 SHA，主干变化须重新核对
         required: true
         type: string
-      pinned_beta:
-        description: 仅全端测试版，固定已推送到 main 的源码，后续改动留到下版
-        required: false
-        default: false
-        type: boolean
       android_only:
-        description: 只发布 Android 测试版，不派发 iOS、桌面或 Web
-        required: false
-        default: false
-        type: boolean
-      stable_only:
-        description: 只准备正式版候选，不更新测试渠道或派发 TestFlight
+        description: 只发布 Android 正式版，不派发 iOS、桌面或 Web
         required: false
         default: false
         type: boolean
@@ -52,14 +36,14 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/production'
     name: Tag, CHANGELOG and GitHub Release
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: production
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/setup-node@v4
@@ -69,34 +53,17 @@ jobs:
       - name: Lock verified main commit
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          PINNED_BETA: ${{ inputs.pinned_beta }}
           INPUT_REF: ${{ inputs.ref }}
-          STABLE_ONLY: ${{ inputs.stable_only }}
-          ANDROID_ONLY: ${{ inputs.android_only }}
         run: |
           set -euo pipefail
-          [[ "$INPUT_REF" = main && "$GITHUB_REF" = refs/heads/main && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] ||
-            { echo "::error::需要 main 和已验证的 40 位 expected_sha"; exit 1; }
-          if [[ "${PINNED_BETA:-false}" = true ]]; then
-            [[ "$STABLE_ONLY" = false && "$ANDROID_ONLY" = false ]] || exit 1
-            # Only a previous main tip in this release cycle, never a merged topic or a detached snapshot.
-            git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$EXPECTED_SHA" >/dev/null
-            git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-            [[ -z "$(git tag --merged origin/main --no-merged "$EXPECTED_SHA" -l 'v0.*')" ]] || exit 1
-            git checkout --detach "$EXPECTED_SHA"
-          else
-            [[ "$GITHUB_SHA" = "$EXPECTED_SHA" && "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]] ||
-              { echo "::error::main 已变化，请重新核对源码再发布"; exit 1; }
-          fi
-          if [ "$STABLE_ONLY" = true ] && [ "$ANDROID_ONLY" = true ]; then
-            echo "::error::正式候选需要构建完整产物"
-            exit 1
-          fi
+          [[ "$INPUT_REF" = production && "$GITHUB_REF" = refs/heads/production && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+            { echo "::error::需要 production 和已验证的 40 位 expected_sha"; exit 1; }
+          [[ "$GITHUB_SHA" = "$EXPECTED_SHA" && "$(git rev-parse HEAD)" = "$EXPECTED_SHA" ]] ||
+            { echo "::error::production 已变化，请重新核对源码再发布"; exit 1; }
       - name: 该 commit 的 CI 必须全部成功
-        if: ${{ inputs.require_ci || !inputs.stable_only }}
         run: >-
           node scripts/release/ci-status.mjs
-          --sha "$(git rev-parse HEAD)" --wait ${{ inputs.pinned_beta && 4500 || 900 }}
+          --sha "$(git rev-parse HEAD)" --wait 900
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: 同一 commit 不重复发版
@@ -139,33 +106,16 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
       - name: 构建 Web 产物（发版前确认可构建）
         run: npm run build
-      # The tag and HEAD stay on the verified release. Only the version changes
-      # are merged into a newer main. A conflict or rejected atomic push publishes nothing.
       - name: 推送 tag 与 main
         run: |
           set -euo pipefail
           for _ in 1 2 3; do
-            target=HEAD
-            if [[ "${PINNED_BETA:-false}" = true ]]; then
-              git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-              tip=$(git rev-parse origin/main)
-              base=$(git rev-parse HEAD^)
-              [[ "$base" = "$EXPECTED_SHA" ]] && git merge-base --is-ancestor "$base" "$tip" || exit 1
-              if [[ "$tip" != "$base" ]]; then
-                version_at() { git show "$1:package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version'; }
-                [[ "$(version_at "$tip")" = "$(version_at "$base")" ]] || exit 1
-                tree=$(git merge-tree --write-tree "$tip" HEAD) || { echo "::error::版本信息合并冲突"; exit 1; }
-                target=$(git commit-tree "$tree" -p "$tip" -p HEAD -m "Merge beta version $VERSION into main")
-              fi
-            fi
-            git push --atomic origin "$target:refs/heads/main" "refs/tags/v$VERSION" && exit 0
+            git push --atomic origin "HEAD:refs/heads/production" "refs/tags/v$VERSION" && exit 0
             sleep 10
           done
           echo "::error::原子推送失败，请核对远端主干和版本标签"
           exit 1
         env:
-          PINNED_BETA: ${{ inputs.pinned_beta }}
-          EXPECTED_SHA: ${{ inputs.expected_sha }}
           VERSION: ${{ steps.version.outputs.version }}
       - name: Verify pushed release commit
         env:
@@ -173,21 +123,18 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(git rev-parse HEAD)
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$sha" origin/main
+          git fetch --no-tags origin refs/heads/production:refs/remotes/origin/production
+          git merge-base --is-ancestor "$sha" origin/production
           tag=$(git ls-remote --exit-code origin "refs/tags/v$VERSION")
           [[ "${tag%%[[:space:]]*}" = "$sha" ]] || { echo "::error::远端版本标签与发布提交不一致"; exit 1; }
-      # 预发布永远不会替换 GitHub 的正式 Latest。
       - name: 创建 GitHub Release（草稿）
         run: |
           node scripts/release/changelog.mjs --body "$VERSION" > release-notes.md
-          set -- --draft --verify-tag
-          if [ "$STABLE_ONLY" != "true" ]; then set -- "$@" --prerelease; fi
           for _ in 1 2 3; do
             gh release create "v$VERSION" \
               --title "小未 $VERSION" \
               --notes-file release-notes.md \
-              "$@" && exit 0
+              --draft --verify-tag && exit 0
             sleep 15
           done
           echo "::error::草稿 Release 创建失败。tag v$VERSION 与 main 已推送，不要重新发版；修好原因后手工执行 gh release create 补建"
@@ -195,10 +142,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STABLE_ONLY: ${{ inputs.stable_only }}
       - name: 公开 Release
-        if: ${{ !inputs.stable_only }}
-        run: gh release edit "v$VERSION" --draft=false --prerelease --latest=false
+        run: gh release edit "v$VERSION" --draft=false --prerelease=false --latest
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -210,16 +155,15 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Dispatch beta web deployment
-        if: ${{ !inputs.stable_only && !inputs.android_only }}
+      - name: Dispatch web deployment
+        if: ${{ !inputs.android_only }}
         continue-on-error: true
         run: gh workflow run web-deploy.yml --ref "v$VERSION" -f "tag=v$VERSION"
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # GITHUB_TOKEN 创建的 Release 不触发 release: published。iOS 只派发内测，不公开 IPA。
+      # GITHUB_TOKEN 创建的 Release 不触发 release: published。
       - name: 派发安卓 APK、iOS TestFlight 与桌面安装包构建
-        if: ${{ !inputs.stable_only }}
         run: |
           sha="$(git rev-parse HEAD)"
           failed=""
@@ -229,12 +173,10 @@ jobs:
           fi
           for workflow in "$@"; do
             ref="v$VERSION"
-            # 签名 runner 只接受 main 上的桌面工作流，实际构建仍锁定版本 tag 的 SHA。
-            if [ "$workflow" = desktop-release.yml ]; then ref=main; fi
-            extra=()
-            if [ "$workflow" = ios-release.yml ]; then extra=(-f testflight_internal=true); fi
+            # 签名 runner 只接受 production 上的桌面/iOS 工作流，实际构建仍锁定版本 tag 的 SHA。
+            if [ "$workflow" = desktop-release.yml ] || [ "$workflow" = ios-release.yml ]; then ref=production; fi
             if ! gh workflow run "$workflow" --ref "$ref" \
-              -f "version=$VERSION" -f "expected_commit=$sha" "${extra[@]}"; then
+              -f "version=$VERSION" -f "expected_commit=$sha"; then
               failed="$failed $workflow"
             fi
           done
@@ -245,31 +187,13 @@ jobs:
             if [ -z "$failed" ]; then echo "packages=dispatched"; else echo "packages=pending:$failed"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$failed" == *ios-release.yml* ]]; then
-            echo "::error::Retry ios-release.yml for v$VERSION with expected_commit=$sha and testflight_internal=true. Pending:$failed"
+            echo "::error::Retry ios-release.yml for v$VERSION with expected_commit=$sha. Pending:$failed"
             exit 1
           fi
           if [ -n "$failed" ]; then
-            echo "::warning::Release v$VERSION is public but these builds were not dispatched:$failed. Dispatch desktop-release.yml on main and the other workflows on tag v$VERSION; use the existing release."
+            echo "::warning::Release v$VERSION is public but these builds were not dispatched:$failed. Dispatch desktop-release.yml and ios-release.yml on main, and android-release.yml on tag v$VERSION."
           fi
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANDROID_ONLY: ${{ inputs.android_only }}
-      - name: 派发正式候选的桌面、Android 和 Web 构建
-        if: ${{ inputs.stable_only }}
-        run: |
-          sha="$(git rev-parse HEAD)"
-          gh workflow run desktop-release.yml --ref main \
-            -f "version=$VERSION" -f "expected_commit=$sha" -f stage_only=true
-          gh workflow run android-release.yml --ref "v$VERSION" \
-            -f "version=$VERSION" -f "expected_commit=$sha" -f stage_only=true
-          gh workflow run web-deploy.yml --ref "v$VERSION" \
-            -f "tag=v$VERSION" -f stage_only=true
-          {
-            echo "release=draft"
-            echo "tag=v$VERSION"
-            echo "sha=$sha"
-          } >> "$GITHUB_STEP_SUMMARY"
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -33,11 +33,9 @@ test("internal shells never fall back to production or a caller-provided server"
 
 test("internal builds do not fetch native updates, offer TestFlight or start payment", async () => {
 	vi.stubEnv("VITE_YONDER_ENVIRONMENT", "internal");
-	const read = vi.fn();
-	for (const platform of ["android", "desktop"] as const) expect(await updateDriver(platform, read).check()).toBeNull();
-	expect(read).not.toHaveBeenCalled();
-	expect(updateOfferChannel("ios", "beta")).toBeNull();
-	expect(updateOfferChannel("web", "stable")).toBeNull();
+	for (const platform of ["android", "desktop"] as const) expect(await updateDriver(platform).check()).toBeNull();
+	expect(updateOfferChannel("ios")).toBeNull();
+	expect(updateOfferChannel("web")).toBeNull();
 	expect(trustedCommerceUrl("alipay", "https://openapi.alipay.com/gateway.do?sign=test")).toBeUndefined();
 });
 

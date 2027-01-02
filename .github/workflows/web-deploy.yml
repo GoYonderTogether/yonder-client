@@ -1,5 +1,5 @@
-# 发布测试版 Web，或为正式草稿预置版本化快照。
-name: Web beta deploy
+# 发布正式版 Web 到根目录 /。
+name: Web deploy
 
 on:
   workflow_dispatch:
@@ -8,10 +8,6 @@ on:
         description: Release tag，例如 v0.3.26111301
         required: true
         type: string
-      stage_only:
-        description: 为正式草稿预置快照
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -42,19 +38,14 @@ jobs:
           set -eu
           [[ "$TAG" =~ ^v0\.[0-9]+\.[0-9]{8}$ ]] || { echo "::error::无效的 release tag：'$TAG'"; exit 1; }
           state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq \
-            'if .isDraft and (.isPrerelease | not) then "stable-draft"
-             elif (.isDraft | not) and .isPrerelease then "beta" else "other" end')
-          case "$STAGE_ONLY:$state" in
-            true:stable-draft|false:beta) ;;
-            true:*) echo "::error::$TAG 不是正式发布草稿"; exit 1 ;;
-            *) echo "::error::$TAG 不是已发布的测试版"; exit 1 ;;
-          esac
+            'if (.isDraft | not) and (.isPrerelease | not) then "published" else "other" end')
+          [ "$state" = published ] || { echo "::error::$TAG 不是已发布的正式版"; exit 1; }
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::无法解析 $TAG 的完整提交"; exit 1; }
-          [[ "$GITHUB_REF" = refs/heads/main || ( "$GITHUB_REF" = "refs/tags/$TAG" && "$GITHUB_SHA" = "$sha" ) ]] ||
-            { echo "::error::必须从 main 或对应的发布标签启动"; exit 1; }
-          relationship=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)
-          case "$relationship" in identical|ahead) ;; *) echo "::error::发布提交不在 main 上"; exit 1 ;; esac
+          [[ "$GITHUB_REF" = refs/heads/production || ( "$GITHUB_REF" = "refs/tags/$TAG" && "$GITHUB_SHA" = "$sha" ) ]] ||
+            { echo "::error::必须从 production 或对应的发布标签启动"; exit 1; }
+          relationship=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...production" --jq .status)
+          case "$relationship" in identical|ahead) ;; *) echo "::error::发布提交不在 production 上"; exit 1 ;; esac
           {
             echo "tag=$TAG"
             echo "sha=$sha"
@@ -63,7 +54,6 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         env:
           TAG: ${{ inputs.tag }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   deploy:
@@ -86,11 +76,7 @@ jobs:
         id: live
         run: |
           set -eu
-          if [ "$STAGE_ONLY" = true ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          current=$(printf 'beta-status\n' | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
+          current=$(printf 'status\n' | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "root@$DEPLOY_HOST" | head -1) || current=""
           echo "线上：${current:-（无法读取）}"
           if [ "$current" = "current=$V-$SHORT" ]; then
@@ -102,7 +88,6 @@ jobs:
         env:
           V: ${{ needs.resolve.outputs.version }}
           SHORT: ${{ needs.resolve.outputs.short }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - uses: actions/checkout@v4
         if: steps.live.outputs.deploy == 'true'
@@ -131,13 +116,7 @@ jobs:
         if: steps.live.outputs.deploy == 'true'
         run: |
           npm ci
-          if [ "$STAGE_ONLY" = true ]; then
-            VITE_YONDER_BUILD_CHANNEL=stable npm run build:site -w @yonder/web
-          else
-            npm run build
-          fi
-        env:
-          STAGE_ONLY: ${{ inputs.stage_only }}
+          npm run build:site -w @yonder/web
 
       # 执行器要求包里有 index.html、version.json、yonder-sw.js；build-version.json 是它部署后在服务器本地核对的文件。
       - name: 写版本文件
@@ -146,21 +125,19 @@ jobs:
           node --input-type=module - "$V" "$SHA" "$(git show -s --format=%cI HEAD)" <<'JS'
           import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
           const [version, commit, builtAt] = process.argv.slice(2);
-          if (process.env.STAGE_ONLY === "true") {
-            const read = (file) => readFileSync(`apps/web/dist/${file}`, "utf8");
-            const html = read("index.html");
-            if (!html.includes('src="/assets/site-') || !html.includes("frame-src 'none'") ||
-                JSON.parse(read("site.webmanifest")).display !== "browser")
-              throw new Error("正式快照必须是独立官网");
-            const entry = html.match(/src="\/(assets\/site-[^"]+\.js)"/)?.[1];
-            const scripts = readdirSync("apps/web/dist/assets").filter(file => file.endsWith(".js"));
-            if (!entry || !read(entry).includes("/me/quota") ||
-                !scripts.some(file => read(`assets/${file}`).includes("alipay.trade.wap.pay")))
-              throw new Error("正式官网缺少会员点数入口或手机网站支付");
-            const worker = read("yonder-sw.js");
-            if (worker !== read("push-sw.js") || !worker.includes("self.registration.unregister()") || !worker.includes("push.unsubscribe()"))
-              throw new Error("正式官网的两个 Worker 必须使用同一份退役脚本");
-          }
+          const read = (file) => readFileSync(`apps/web/dist/${file}`, "utf8");
+          const html = read("index.html");
+          if (!html.includes('src="/assets/site-') || !html.includes("frame-src 'none'") ||
+              JSON.parse(read("site.webmanifest")).display !== "browser")
+            throw new Error("正式官网产物校验失败");
+          const entry = html.match(/src="\/(assets\/site-[^"]+\.js)"/)?.[1];
+          const scripts = readdirSync("apps/web/dist/assets").filter(file => file.endsWith(".js"));
+          if (!entry || !read(entry).includes("/me/quota") ||
+              !scripts.some(file => read(`assets/${file}`).includes("alipay.trade.wap.pay")))
+            throw new Error("正式官网缺少会员点数入口或手机网站支付");
+          const worker = read("yonder-sw.js");
+          if (worker !== read("push-sw.js") || !worker.includes("self.registration.unregister()") || !worker.includes("push.unsubscribe()"))
+            throw new Error("正式官网的两个 Worker 必须使用同一份退役脚本");
           const record = JSON.stringify({ version, commit, builtAt }) + "\n";
           writeFileSync("apps/web/dist/version.json", record);
           writeFileSync("apps/web/dist/build-version.json", record);
@@ -169,7 +146,6 @@ jobs:
           }
           JS
         env:
-          STAGE_ONLY: ${{ inputs.stage_only }}
           V: ${{ needs.resolve.outputs.version }}
           SHA: ${{ needs.resolve.outputs.sha }}
 
@@ -193,15 +169,11 @@ jobs:
               -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
               "root@$DEPLOY_HOST"
           }
-          command=beta
-          if [ "$STAGE_ONLY" = true ]; then command=stage; fi
-          { printf '%s %s %s\n' "$command" "$V-$SHORT" "$BUNDLE_SHA"; cat "$RUNNER_TEMP/web.tar.gz"; } | send
-          if [ "$STAGE_ONLY" = true ]; then printf 'check %s\n' "$V-$SHORT" | send; fi
+          { printf 'deploy %s %s\n' "$V-$SHORT" "$BUNDLE_SHA"; cat "$RUNNER_TEMP/web.tar.gz"; } | send
         env:
           V: ${{ needs.resolve.outputs.version }}
           SHORT: ${{ needs.resolve.outputs.short }}
           BUNDLE_SHA: ${{ steps.bundle.outputs.sha }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - name: 结果
         if: always()
@@ -211,13 +183,7 @@ jobs:
             echo "- 版本：$V"
             echo "- 提交：$SHA"
             case "$DEPLOY" in
-              true)
-                if [ "$STAGE_ONLY" = true ]; then
-                  echo "- 结果：见上一步；成功表示已预置并核对正式快照"
-                else
-                  echo "- 结果：见上一步；成功表示执行器已在服务器本地核对 build-version.json"
-                fi
-                ;;
+              true) echo "- 结果：见上一步；成功表示执行器已在服务器本地核对 build-version.json" ;;
               false) echo "- 结果：线上已是该版本，未重复发布" ;;
               *) echo "- 结果：没有走到部署步骤" ;;
             esac
@@ -226,4 +192,3 @@ jobs:
           V: ${{ needs.resolve.outputs.version }}
           SHA: ${{ needs.resolve.outputs.sha }}
           DEPLOY: ${{ steps.live.outputs.deploy }}
-          STAGE_ONLY: ${{ inputs.stage_only }}

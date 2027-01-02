@@ -1,6 +1,4 @@
-# iOS 构建与 TestFlight 分发。
-#
-# 测试版按 tag 内测，正式版由 promote-stable.yml 在晋升后同步调用。手工上传不触发公测审核。
+# iOS 构建与 TestFlight 分发（正式版统一构建上传并提交公测审核）。
 # 签名材料全部来自 secrets，构建后立即删除：
 #   IOS_DISTRIBUTION_CERT_P12_BASE64  Apple Distribution 证书 + 私钥（p12，导出密码见下）
 #   IOS_DISTRIBUTION_CERT_PASSWORD    p12 的导出密码
@@ -24,22 +22,6 @@
 name: iOS release
 
 on:
-  workflow_call:
-    inputs:
-      version: { type: string, required: true }
-      expected_commit: { type: string, required: true }
-      stable_testflight: { type: boolean, required: true }
-    secrets:
-      IOS_DISTRIBUTION_CERT_P12_BASE64: { required: true }
-      IOS_DISTRIBUTION_CERT_PASSWORD: { required: true }
-      IOS_PROVISIONING_PROFILE_BASE64: { required: false }
-      IOS_TESTFLIGHT_PUSH_PROFILE_BASE64: { required: false }
-      IOS_RECORDING_PROVISIONING_PROFILE_BASE64: { required: false }
-      IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64: { required: false }
-      IOS_TEAM_ID: { required: true }
-      ASC_API_KEY_ID: { required: true }
-      ASC_API_ISSUER_ID: { required: true }
-      ASC_API_PRIVATE_KEY_BASE64: { required: true }
   workflow_dispatch:
     inputs:
       version:
@@ -60,49 +42,39 @@ on:
         default: legacy
         type: choice
         options: [legacy, next]
-      testflight_internal:
-        description: 仅允许内部 TestFlight 分发
-        required: false
-        default: false
-        type: boolean
-  release:
-    types: [published]
 
 permissions:
   contents: write
 
 concurrency:
-  group: ios-release${{ inputs.ios_app == 'next' && '-next' || '' }}-${{ inputs.version || github.event.release.tag_name }}
+  group: ios-release${{ inputs.ios_app == 'next' && '-next' || '' }}-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
   testflight:
     name: iOS TestFlight upload
-    if: github.event_name != 'release' || github.event.release.prerelease
     # App Store Connect requires iOS 27 SDK (Xcode 27+) starting April 2027 (ITMS-90725).
     runs-on: xcode-27
     timeout-minutes: 90
     env:
-      TESTFLIGHT_INTERNAL: ${{ inputs.testflight_internal || github.ref_type == 'tag' }}
       BUNDLE_ID: ${{ inputs.ios_app == 'next' && 'net.yonderbot.ios' || 'net.yonderbot.app' }}
     steps:
-      # 手工派发固定到事件的提交，避免 runner 启动前 main 前进而选错源码。
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.stable_testflight && inputs.expected_commit || github.sha }}
+          ref: ${{ inputs.expected_commit }}
           fetch-depth: 0
 
       - name: Verify source on main
         env:
-          SOURCE_TAG: ${{ github.event.release.tag_name || inputs.version }}
-          TARGET_SHA: ${{ inputs.expected_commit || github.event.release.tag_name && github.sha }}
+          SOURCE_TAG: ${{ inputs.version }}
+          TARGET_SHA: ${{ inputs.expected_commit }}
         run: |
           set -euo pipefail
           SOURCE_TAG="v${SOURCE_TAG#v}"
           [[ "$SOURCE_TAG" =~ ^v0[.][0-9]+[.][0-9]{8}$ ]] || exit 1
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$TARGET_SHA" = "$(git rev-parse HEAD)" ]] || exit 1
-          [[ "$GITHUB_REF" = refs/heads/main || ( "$GITHUB_REF" = "refs/tags/$SOURCE_TAG" && "$GITHUB_SHA" = "$TARGET_SHA" ) ]] || exit 1
-          git merge-base --is-ancestor "$TARGET_SHA" origin/main
+          [[ "$GITHUB_REF" = refs/heads/production || ( "$GITHUB_REF" = "refs/tags/$SOURCE_TAG" && "$GITHUB_SHA" = "$TARGET_SHA" ) ]] || exit 1
+          git merge-base --is-ancestor "$TARGET_SHA" origin/production
 
       # 版本只在这里确定：apps/desktop 不在 npm workspaces，bump-versions.mjs 不改它的
       # package.json / tauri.ios.conf.json，所以不从仓库文件读版本。
@@ -111,17 +83,10 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-          STABLE_TESTFLIGHT: ${{ inputs.stable_testflight }}
-          EVENT_SHA: ${{ github.sha }}
           IOS_APP: ${{ inputs.ios_app }}
         run: |
           set -eu
-          if [ -n "${RELEASE_TAG:-}" ]; then
-            tag="$RELEASE_TAG"
-          else
-            tag="v${INPUT_VERSION#v}"
-          fi
+          tag="v${INPUT_VERSION#v}"
           version="${tag#v}"
           [[ "$version" =~ ^0\.[0-9]+\.[0-9]{8}$ ]] || {
             echo "::error::version must be 0.<minor>.<YYMMDDNN> (got: $version)"
@@ -129,15 +94,14 @@ jobs:
           }
           head_sha="$(git rev-parse HEAD)"
           if [ "${IOS_APP:-legacy}" = next ]; then
-            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$GITHUB_REF" != refs/heads/main ] ||
-              [ -z "$EXPECTED_COMMIT" ] || [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
+            if [ "$GITHUB_REF" != refs/heads/production ] || [ -z "$EXPECTED_COMMIT" ]; then
               echo "::error::the new iOS app requires a manual App Store eligible dispatch from main with a verified commit SHA"
               exit 1
             fi
           fi
           marketing_version="${INPUT_MARKETING_VERSION:-$version}"
           if [ -n "${INPUT_MARKETING_VERSION:-}" ]; then
-            if [ "$GITHUB_REF" != refs/heads/main ] || [ "${TESTFLIGHT_INTERNAL:-false}" = true ] || [ -z "$EXPECTED_COMMIT" ]; then
+            if [ "$GITHUB_REF" != refs/heads/production ] || [ -z "$EXPECTED_COMMIT" ]; then
               echo "::error::marketing_version requires an App Store eligible dispatch from main with a verified commit SHA"
               exit 1
             fi
@@ -147,25 +111,14 @@ jobs:
             }
           fi
           build_number="${version##*.}"
-          if [ "${STABLE_TESTFLIGHT:-false}" = true ]; then
-            [ "$GITHUB_REF" = refs/heads/main ] && [ -n "$EXPECTED_COMMIT" ] &&
-              [ "$BUNDLE_ID" = net.yonderbot.app ] && [ -z "${INPUT_MARKETING_VERSION:-}" ] &&
-              [ "${TESTFLIGHT_INTERNAL:-false}" != true ] || { echo "::error::invalid stable TestFlight request"; exit 1; }
+          if [ -z "${INPUT_MARKETING_VERSION:-}" ] && [ "$BUNDLE_ID" = net.yonderbot.app ]; then
             build_number="$build_number.1"
-          elif [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
-            if [ "$GITHUB_EVENT_NAME" = release ]; then EXPECTED_COMMIT="$EVENT_SHA"; fi
-            [ -n "$EXPECTED_COMMIT" ] &&
-              { [ "$GITHUB_REF" = refs/heads/main ] || [ "$GITHUB_REF" = "refs/tags/$tag" ]; } ||
-              { echo "::error::internal TestFlight requires main or the exact tag and verified commit SHA"; exit 1; }
           fi
-          if [ -n "$EXPECTED_COMMIT" ]; then
-            [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_commit must be a 40-char SHA"; exit 1; }
-            [ "$head_sha" = "$EXPECTED_COMMIT" ] || {
-              echo "::error::$tag points at $head_sha, not $EXPECTED_COMMIT"
-              exit 1
-            }
-          fi
-          # 内测用 YYMMDDNN，正式晋升用相同营销版本的 YYMMDDNN.1。
+          [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_commit must be a 40-char SHA"; exit 1; }
+          [ "$head_sha" = "$EXPECTED_COMMIT" ] || {
+            echo "::error::$tag points at $head_sha, not $EXPECTED_COMMIT"
+            exit 1
+          }
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "MARKETING_VERSION=$marketing_version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
@@ -186,9 +139,8 @@ jobs:
       # 根 workspace 提供 apps/web 的构建；apps/desktop 单独装它自己的 Tauri CLI。
       - name: 安装依赖
         env:
-          VITE_YONDER_TESTFLIGHT_BUILD: ${{ inputs.stable_testflight && env.BUILD_NUMBER || '' }}
-          VITE_YONDER_UPDATE_CHANNEL: ${{ inputs.stable_testflight && 'testflight-public' || env.TESTFLIGHT_INTERNAL == 'true' && 'testflight-internal' || '' }}
-          VITE_YONDER_BUILD_CHANNEL: ${{ env.TESTFLIGHT_INTERNAL == 'true' && 'beta' || '' }}
+          VITE_YONDER_TESTFLIGHT_BUILD: ${{ !inputs.marketing_version && inputs.ios_app != 'next' && env.BUILD_NUMBER || '' }}
+          VITE_YONDER_UPDATE_CHANNEL: ${{ !inputs.marketing_version && inputs.ios_app != 'next' && 'testflight-public' || '' }}
         run: |
           npm ci
           npm pkg set "version=$MARKETING_VERSION" --workspace @yonder/web
@@ -234,12 +186,7 @@ jobs:
             profile_name="$(read_profile Name)" || return 1
             case "$profile_name" in ""|*'"'*|*'\'*|*[[:cntrl:]]*) return 1 ;; esac
           }
-          # TestFlight's audience is an export option, not a provisioning-profile property.
-          if [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
-            primary="${INTERNAL_PUSH_PROFILE_BASE64:-}"; fallback="${PROFILE_BASE64:-}"
-          else
-            primary="${PROFILE_BASE64:-}"; fallback="${INTERNAL_PUSH_PROFILE_BASE64:-}"
-          fi
+          primary="${PROFILE_BASE64:-}"; fallback="${INTERNAL_PUSH_PROFILE_BASE64:-}"
           profile_for "$primary" || profile_for "$fallback" || {
             echo "::error::expected an unexpired App Store profile with production APNs for this team and $BUNDLE_ID"
             exit 1
@@ -370,9 +317,6 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.notifications string $IOS_NOTIFICATION_PROFILE_NAME" \
               "$RUNNER_TEMP/ExportOptions.plist"
           fi
-          if [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
-            plutil -insert testFlightInternalTestingOnly -bool true "$RUNNER_TEMP/ExportOptions.plist"
-          fi
           mkdir -p dist-ios
           xcodebuild -exportArchive -archivePath "$ARCHIVE" \
             -exportPath "$PWD/dist-ios" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
@@ -460,33 +404,25 @@ jobs:
             }
           echo "TestFlight upload accepted for $MARKETING_VERSION ($BUILD_NUMBER)"
 
-      - name: 保存正式版 TestFlight 上传回执
-        if: inputs.stable_testflight
+      - name: 保存正式版 TestFlight 上传回执并提交公测审核
+        if: ${{ !inputs.marketing_version && inputs.ios_app != 'next' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
         run: |
           set -euo pipefail
           jq -n --arg bundleId "$BUNDLE_ID" --arg version "$MARKETING_VERSION" --arg buildNumber "$BUILD_NUMBER" \
             --arg sha "$(git rev-parse HEAD)" '{bundleId:$bundleId, version:$version, buildNumber:$buildNumber, sha:$sha}' \
             > "$RUNNER_TEMP/testflight-upload.json"
-          gh release upload "$TAG" "$RUNNER_TEMP/testflight-upload.json"
-
-      # 商店提审构建上传后留在 App Store Connect，供正式版本选择。
-      - name: 交给内部测试组并确认可以测试
-        if: ${{ !inputs.marketing_version && !inputs.stable_testflight }}
-        env:
-          KEY_BASE64: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_PRIVATE_KEY_BASE64' || 'ASC_API_PRIVATE_KEY_BASE64'] }}
-          KEY_ID: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_KEY_ID' || 'ASC_API_KEY_ID'] }}
-          ISSUER_ID: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_ISSUER_ID' || 'ASC_API_ISSUER_ID'] }}
-          INTERNAL_GROUP_NAME: ${{ inputs.ios_app != 'next' && '团队内测试' || '' }}
-        run: |
-          set -eu
+          gh release upload "$TAG" "$RUNNER_TEMP/testflight-upload.json" --clobber
           keydir="$RUNNER_TEMP/asc"
           mkdir -p "$keydir"
           printf '%s' "$KEY_BASE64" | base64 --decode > "$keydir/AuthKey_$KEY_ID.p8"
           chmod 600 "$keydir/AuthKey_$KEY_ID.p8"
-          KEY_PATH="$keydir/AuthKey_$KEY_ID.p8" BUILD_NUMBER="$BUILD_NUMBER" \
-            node scripts/release/testflight-ready.mjs
+          KEY_PATH="$keydir/AuthKey_$KEY_ID.p8" ASC_API_KEY_ID="$KEY_ID" ASC_API_ISSUER_ID="$ISSUER_ID" \
+            node scripts/release/testflight-review.mjs --receipt "$RUNNER_TEMP/testflight-upload.json"
 
       - name: 清理签名材料
         if: ${{ always() }}

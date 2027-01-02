@@ -5,9 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { APK_OBJECT, buildManifest, LATEST_OBJECT, sha256, versionedApkPath } from "./android.mjs";
 import { buildDesktopManifest, uploadDesktopRelease, verifyUpdaterSignature } from "./desktop.mjs";
-import { promoteNative } from "./promote-native.mjs";
 import { updaterConfig } from "./tauri-updater-config.mjs";
 
 const version = "0.3.26111502";
@@ -123,93 +121,6 @@ test("manifest uses Tauri static schema and only the selected platform", () => {
 	);
 });
 
-test("stable promotion cannot write anything when the exact tested build is missing", async () => {
-	await assert.rejects(
-		promoteNative({
-			version,
-			transport: {
-				getObject: async () => null,
-				getPublicReleaseObject: async () => assert.fail("must verify the pinned candidate manifest first"),
-				putObject: async () => assert.fail("must keep stable untouched"),
-			},
-		}),
-		/候选产物尚未核验/,
-	);
-});
-
-test("stable promotion waits for the exact new Android alias before touching any manifest", async () => {
-	const desktop = Buffer.from("desktop");
-	const { pubkey, signature } = signedArtifact(desktop);
-	const android = Buffer.from("new android");
-	const previous = Buffer.from("old android");
-	const wrong = Buffer.from("bad android");
-	const manifests = new Map([
-		[
-			`beta/desktop/${version}/darwin.json`,
-			buildDesktopManifest({ version, target: "darwin-aarch64", artifactName: "Yonder.app.tar.gz", signature }),
-		],
-		[
-			`beta/desktop/${version}/windows.json`,
-			buildDesktopManifest({
-				version,
-				target: "windows-x86_64",
-				artifactName: `Yonder_${version}_x64-setup.exe`,
-				signature,
-			}),
-		],
-		[`beta/android/${version}/latest.json`, buildManifest({ version, versionCode: 26111502, apk: android })],
-		[
-			LATEST_OBJECT,
-			{ version: "0.3.26111501", versionCode: 26111501, size: previous.length, sha256: sha256(previous) },
-		],
-	]);
-	for (const scenario of [
-		{ versioned: android, aliases: [previous, previous, android], waits: [2_000, 8_000], succeeds: true },
-		{
-			versioned: android,
-			aliases: [previous, previous, previous, previous],
-			waits: [2_000, 8_000, 20_000],
-			succeeds: false,
-		},
-		{ versioned: android, aliases: [wrong], waits: [], succeeds: false },
-		{ versioned: wrong, aliases: [], waits: [], succeeds: false },
-	]) {
-		const writes = [];
-		const waits = [];
-		let aliasReads = 0;
-		const promotion = promoteNative({
-			version,
-			pubkey,
-			sleepImpl: async (ms) => waits.push(ms),
-			transport: {
-				getObject: async ({ key }) => (manifests.has(key) ? Buffer.from(JSON.stringify(manifests.get(key))) : null),
-				getPublicReleaseObject: async (key) => {
-					if (key === versionedApkPath(version)) return scenario.versioned;
-					if (key !== APK_OBJECT) return desktop;
-					assert.deepEqual(writes, [APK_OBJECT]);
-					return scenario.aliases[aliasReads++];
-				},
-				putObject: async ({ key, copyFrom }) => {
-					if (key === APK_OBJECT) assert.equal(copyFrom, versionedApkPath(version));
-					writes.push(key);
-				},
-			},
-		});
-		if (scenario.succeeds) await promotion;
-		else await assert.rejects(promotion, /候选 APK 与清单不一致/);
-		assert.equal(aliasReads, scenario.aliases.length);
-		assert.deepEqual(waits, scenario.waits);
-		assert.deepEqual(
-			writes,
-			scenario.succeeds
-				? [APK_OBJECT, "desktop/darwin.json", "desktop/windows.json", LATEST_OBJECT]
-				: scenario.aliases.length
-					? [APK_OBJECT]
-					: [],
-		);
-	}
-});
-
 test("publishing validates signature, rejects rollback, and uploads artifact before manifest", async (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "yonder-update-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -261,7 +172,7 @@ test("publishing validates signature, rejects rollback, and uploads artifact bef
 	assert.deepEqual(calls, []);
 });
 
-test("a stable desktop draft stages immutable signed artifacts and leaves both channel manifests untouched", async (t) => {
+test("macOS publishing uploads the archive, immutable DMG installer and manifest", async (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "yonder-stage-desktop-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const artifact = Buffer.from("archive");
@@ -276,9 +187,7 @@ test("a stable desktop draft stages immutable signed artifacts and leaves both c
 	const writes = [];
 	const transport = {
 		getObject: async ({ key }) => objects.get(key),
-		async putObject({ key, body, ossHeaders }) {
-			assert.equal(ossHeaders["x-oss-forbid-overwrite"], "true");
-			assert.equal(objects.has(key), false);
+		async putObject({ key, body }) {
 			objects.set(key, body);
 			writes.push(key);
 		},
@@ -291,22 +200,17 @@ test("a stable desktop draft stages immutable signed artifacts and leaves both c
 		signaturePath,
 		installerPath,
 		pubkey,
-		stageOnly: true,
 		transport,
 		log: () => {},
 	};
 	await uploadDesktopRelease(options);
-	const expected = [
+	assert.deepEqual(writes, [
 		`desktop/${version}/Yonder.app.tar.gz`,
 		`desktop/${version}/Yonder_${version}_aarch64.dmg`,
-		`beta/desktop/${version}/darwin.json`,
-	];
-	assert.deepEqual(writes, expected);
-	await uploadDesktopRelease(options);
-	assert.deepEqual(writes, expected);
+		"desktop/darwin.json",
+	]);
 	writeFileSync(installerPath, "different installer");
 	await assert.rejects(uploadDesktopRelease(options), /已锁定制品内容/);
-	assert.deepEqual(writes, expected);
 });
 
 test("Intel recovery only rebuilds the pinned Apple Silicon release", () => {
@@ -338,7 +242,6 @@ test("Mac-only recovery binds the original signed archive to the tagged checkout
 		["Run actions/checkout@v4", `ref: ${commit}`],
 		["Run actions/checkout@v4", commit],
 		["Run actions/checkout@v4", `VERSION: ${version}`],
-		["Upload updater archive and manifest", "PUBLISH_MODE: --stage-only"],
 		["Upload to GitHub Release", `##[group]Run gh release upload "v${version}" "dist/Yonder_${version}_aarch64.dmg"`],
 		["Sign updater archive", signedArtifact(Buffer.from("archive")).signature],
 	]
@@ -356,7 +259,6 @@ test("Mac-only recovery binds the original signed archive to the tagged checkout
 	for (const [i, mismatch] of [
 		log.replace(commit, "b".repeat(40)),
 		log.replace(version, "0.0.0"),
-		log.replace("--stage-only", "--beta"),
 		log.replace("aarch64.dmg", "wrong.dmg"),
 	].entries()) {
 		assert.notEqual(collect(mismatch, String(i)).status, 0);

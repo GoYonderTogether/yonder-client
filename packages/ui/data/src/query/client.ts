@@ -55,7 +55,6 @@ export const dehydrateOptions: DehydrateOptions = {
 			"bot-soul",
 			"provider-device-endpoints",
 			"storage-quota",
-			"update-channel",
 		].includes(String(query.queryKey[0])) &&
 		(defaultShouldDehydrateQuery(query) ||
 			(isMessageHistory(query.queryKey) &&

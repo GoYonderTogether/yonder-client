@@ -29,45 +29,6 @@ test("Android stages the checked package but never invokes the installer after t
 	expect(install).not.toHaveBeenCalled();
 });
 
-test("iPhone opens only the verified TestFlight offer and reports an external handoff", async () => {
-	const openAppleUpdate = vi.fn(async () => {});
-	const input = {
-		updater: null,
-		readOffer: async () => ({
-			platform: "ios" as const,
-			id: "verified",
-			version: "1.2.3",
-			channel: "testflight-internal" as const,
-			url: "https://testflight.apple.com/join/ABCDef12",
-		}),
-		isCurrent: () => true,
-		canInstall: () => true,
-		waitForIdle: async () => true,
-		openAppleUpdate,
-		onState: vi.fn(),
-	};
-	await expect(executeDeviceUpdate(input)).resolves.toBe("testflight_opened");
-	expect(openAppleUpdate).toHaveBeenCalledWith("https://testflight.apple.com/join/ABCDef12");
-	openAppleUpdate.mockClear();
-	await expect(
-		executeDeviceUpdate({
-			...input,
-			readOffer: async () => ({ ...(await input.readOffer()), url: "https://example.com" }),
-		}),
-	).resolves.toBe("no_testflight_offer");
-	expect(openAppleUpdate).not.toHaveBeenCalled();
-	await expect(
-		executeDeviceUpdate({
-			...input,
-			readOffer: vi
-				.fn()
-				.mockResolvedValueOnce(await input.readOffer())
-				.mockResolvedValueOnce(null),
-		}),
-	).resolves.toBe("no_testflight_offer");
-	expect(openAppleUpdate).not.toHaveBeenCalled();
-});
-
 test("stable iPhone hands off only the pinned App Store listing and leaves installation to the user", async () => {
 	const openAppleUpdate = vi.fn(async () => {});
 	const offer = {
@@ -79,7 +40,6 @@ test("stable iPhone hands off only the pinned App Store listing and leaves insta
 	};
 	const input = {
 		updater: null,
-		appleChannel: "stable" as const,
 		readOffer: async () => offer,
 		isCurrent: () => true,
 		canInstall: () => true,

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { invoke } from "@tauri-apps/api/core";
 import { renderHook } from "@testing-library/react";
-import { useUpdateChannel } from "@yonder/ui-data";
 import { afterEach, expect, test, vi } from "vitest";
 import { updateDriver, updatePlatform, updaterPlatform } from "./drivers.ts";
 import { UpdateOfferProvider, UpdateProvider, useUpdater } from "./provider.tsx";
@@ -11,7 +10,6 @@ import { useUpdateOffer } from "./update-offer.ts";
 vi.mock("../lib/config.ts", () => ({
 	BUILD_VERSION: "0.3.26122301",
 	internalBuild: () => import.meta.env.VITE_YONDER_ENVIRONMENT === "internal",
-	NATIVE_BUILD_CHANNEL: "stable",
 }));
 vi.mock("@tauri-apps/api/core", () => ({
 	invoke: vi.fn(),
@@ -20,7 +18,6 @@ vi.mock("@tauri-apps/api/core", () => ({
 	},
 }));
 vi.mock("../lib/meeting-recorder.ts", () => ({ invokeMeetingRecorder: vi.fn(async () => {}) }));
-vi.mock("@yonder/ui-data", () => ({ useUpdateChannel: vi.fn(() => ({ state: {} })) }));
 vi.mock("./update-offer.ts", () => ({ useUpdateOffer: vi.fn(() => ({})) }));
 
 const currentVersion = "0.3.26122301";
@@ -51,14 +48,12 @@ test("only a shared internal shell mounts the manual updater without beta enroll
 		),
 	});
 	expect(view.result.current?.platform).toBe("android");
-	expect(useUpdateChannel).toHaveBeenCalledWith(undefined, false);
-	expect(useUpdateOffer).toHaveBeenCalledWith(undefined, "android", "stable");
+	expect(useUpdateOffer).toHaveBeenCalledWith(undefined, "android");
 	expect(invoke).not.toHaveBeenCalled();
 	view.unmount();
 });
 
 test("temporary, browser, iOS and mismatched internal builds never read online offers or native manifests", async () => {
-	const offer = vi.fn();
 	for (const [marker, ua] of [
 		["", "Android"],
 		["android", "Windows"],
@@ -68,22 +63,19 @@ test("temporary, browser, iOS and mismatched internal builds never read online o
 		shell(marker, ua);
 		expect(updaterPlatform()).toBeNull();
 		expect(updatePlatform()).toBeNull();
-		for (const platform of ["desktop", "android"] as const)
-			expect(await updateDriver(platform, offer).check()).toBeNull();
+		for (const platform of ["desktop", "android"] as const) expect(await updateDriver(platform).check()).toBeNull();
 	}
 	shell("desktop", "Windows");
 	Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
-	expect(await updateDriver("desktop", offer).check()).toBeNull();
-	expect(offer).not.toHaveBeenCalled();
+	expect(await updateDriver("desktop").check()).toBeNull();
 	expect(invoke).not.toHaveBeenCalled();
 });
 test("desktop stages an opaque native resource and only installs on request", async () => {
 	shell("desktop", "Macintosh");
 	expect(updatePlatform()).toBeNull();
 	expect(updaterPlatform()).toBe("desktop");
-	const offer = vi.fn();
 	vi.mocked(invoke).mockResolvedValueOnce(metadata).mockResolvedValueOnce(metadata).mockResolvedValueOnce(null);
-	const updater = createUpdater(updateDriver("desktop", offer));
+	const updater = createUpdater(updateDriver("desktop"));
 	await updater.check();
 	expect(updater.getSnapshot()).toMatchObject({ status: "ready", version });
 	expect(invoke).toHaveBeenCalledTimes(2);
@@ -99,7 +91,6 @@ test("desktop stages an opaque native resource and only installs on request", as
 			{ manifest: { internalInstall: 12 }, expectedVersion: version, returningToStable: false },
 		],
 	]);
-	expect(offer).not.toHaveBeenCalled();
 });
 test("desktop discards equal and older handles and refuses a swapped download", async () => {
 	shell("desktop", "Windows");
@@ -129,9 +120,8 @@ test("Android receives only the digest and a progress channel; push enrollment s
 	shell("android", "Android");
 	expect(updatePlatform()).toBeNull();
 	expect(updaterPlatform()).toBe("android");
-	const offer = vi.fn();
 	vi.mocked(invoke).mockResolvedValueOnce({ versionCode: 26122301 }).mockResolvedValueOnce(release);
-	const candidate = await updateDriver("android", offer).check();
+	const candidate = await updateDriver("android").check();
 	const progress = vi.fn();
 	vi.mocked(invoke).mockImplementationOnce(async (_command, args) => {
 		const channel = (args as { onProgress: { onmessage: (event: unknown) => void } }).onProgress;
@@ -149,7 +139,6 @@ test("Android receives only the digest and a progress channel; push enrollment s
 		["plugin:android-update|download", { sha256, onProgress: expect.anything() }],
 		["plugin:android-update|install", { sha256 }],
 	]);
-	expect(offer).not.toHaveBeenCalled();
 });
 test("Android requires both higher versions and a coherent digest and version code", async () => {
 	shell("android", "Android");

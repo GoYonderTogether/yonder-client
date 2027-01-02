@@ -5,9 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useTopNoticeTarget } from "../features/shared/notice.tsx";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useForeground } from "../lib/foreground.ts";
-import { browserBeta, releasePath } from "./channel-path.ts";
 import { type DeviceUpdateGuard as Guard, registerDeviceUpdateGuard } from "./device-update-runtime.ts";
-import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
+import { useOfferedUpdate, useUpdater } from "./provider.tsx";
 import { canRestart, useRestartAction, useRestartDialog } from "./restart-dialog.tsx";
 import type { Updater, UpdateState } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
@@ -69,29 +68,9 @@ export function ReleaseUpdateCard() {
 }
 
 export function UpdateTopNotice(guard: Guard) {
-	const channel = useUpdateSettings()?.state.data?.channel;
 	const latest = useRef(guard);
 	latest.current = guard;
 	useEffect(() => registerDeviceUpdateGuard(() => latest.current), []);
-	const returnToStable = channel === "stable" && browserBeta(window.location.pathname);
-	useEffect(() => {
-		if (!returnToStable) return;
-		let cancelled = false;
-		let timer: ReturnType<typeof setTimeout>;
-		async function leave() {
-			if (cancelled) return;
-			const blocked = () => latest.current.recording || latest.current.busy();
-			const ready = !blocked() && (await latest.current.persist().catch(() => false));
-			if (cancelled) return;
-			if (ready && !blocked()) window.location.replace(releasePath("stable", window.location));
-			else timer = setTimeout(() => void leave(), 1000);
-		}
-		void leave();
-		return () => {
-			cancelled = true;
-			clearTimeout(timer);
-		};
-	}, [returnToStable]);
 	const updater = useUpdater();
 	const snapshot = useSyncExternalStore(
 		updater?.subscribe ?? subscribeIdle,
@@ -137,7 +116,6 @@ function OfferSurface({ guard, inline }: { guard: Guard; inline: boolean }) {
 			</div>
 		) : null;
 	const ready = snapshot.version === offer.version && staged;
-	const webChannel = browserBeta(window.location.pathname) ? "beta" : "stable";
 	const action = native
 		? ready
 			? offer.platform === "android"
@@ -147,11 +125,7 @@ function OfferSurface({ guard, inline }: { guard: Guard; inline: boolean }) {
 				? "noticeDownload"
 				: "noticeStage"
 		: offer.platform === "web"
-			? offer.channel === webChannel
-				? "noticeReload"
-				: offer.channel === "beta"
-					? "noticeBeta"
-					: "noticeStable"
+			? "noticeReload"
 			: "noticeTestFlight";
 	const notice = (
 		<TopNotice
@@ -183,15 +157,7 @@ function TopNotice({
 	snapshot: UpdateState;
 	offer: UpdateOffer;
 	guard: Guard;
-	action:
-		| "noticeRestart"
-		| "androidInstall"
-		| "noticeDownload"
-		| "noticeStage"
-		| "noticeReload"
-		| "noticeBeta"
-		| "noticeStable"
-		| "noticeTestFlight";
+	action: "noticeRestart" | "androidInstall" | "noticeDownload" | "noticeStage" | "noticeReload" | "noticeTestFlight";
 	acknowledge: (offer: UpdateOffer) => void;
 	dismiss: (id: string) => void;
 	updater: Updater | null;
@@ -267,9 +233,7 @@ function TopNotice({
 			if (offer.platform === "web") {
 				if (!(await latest.current.persist()) || !mounted.current || blocked(latest.current)) return;
 				// A reload may still reach this build. Only “Later” persistently dismisses its offer.
-				const channel = offer.channel === "beta" ? "beta" : "stable";
-				if (browserBeta(window.location.pathname) === (channel === "beta")) window.location.reload();
-				else window.location.assign(releasePath(channel, window.location));
+				window.location.reload();
 			} else if (offer.platform === "ios" && offer.url) {
 				if (offer.channel === "testflight-public") {
 					const current = await refresh?.();

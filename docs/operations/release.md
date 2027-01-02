@@ -1,47 +1,38 @@
 # Releases
 
-Commit each verified change and push it to `main`. Confirm that the remote branch contains it. For an authorized release, set `VERIFIED_MAIN_SHA` to the full 40-character commit ID you tested. Dispatch from `main` with that exact SHA. By default, if the remote tip moves, review and test the new candidate before retrying. For an explicitly fixed full beta, add `-f pinned_beta=true` with the original main SHA. This requires a first-parent main commit since the latest version and green CI on that exact SHA. The tag stays on the version commit based on the chosen source. The workflow merges the version changes into current main atomically with the tag, stopping on conflicts or an intervening release. The workflow pushes the version commit and tag atomically before publishing. Ordinary pushes do not publish. Build only from the pushed release commit and promote its verified artifacts. Default publishes **beta** only; production serves both channels from the same backend and database.
+Commit each verified change and push it to `main`. Confirm that the remote branch contains it. For an authorized release, set `VERIFIED_MAIN_SHA` to the full 40-character commit ID you tested. Dispatch from `main` with that exact SHA. If the remote tip moves, review and test the new candidate before retrying. The workflow pushes the version commit and tag atomically before publishing. Ordinary pushes do not publish. Production has only one public release channel; isolated internal builds live independently on `preview`.
 
 ```sh
-gh workflow run release.yml --ref main -f expected_sha="$VERIFIED_MAIN_SHA"                    # day-to-day beta
-gh workflow run promote-stable.yml --ref main -f tag=v0.3.26112813                           # promote accepted candidate
-gh workflow run release.yml --ref main -f stable_only=true -f expected_sha="$VERIFIED_MAIN_SHA" # stage stable without touching beta
-gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"                          # promote staged draft
+gh workflow run release.yml --ref main -f expected_sha="$VERIFIED_MAIN_SHA"
 ```
 
-## Channel Rules & Constraints
+## Release Rules & Constraints
 
 The app name is 小未 in every locale. Keep the existing bundle identifiers and download keys. The macOS disk image contains `小未.app`. The release workflow maps the desktop installers and update archive to the existing `Yonder_*` and `Yonder.app.tar.gz` names so older clients can find updates.
 
-- **Promote requirements**: green tag CI, signed macOS/Windows/Android artifacts, matching Web snapshot still retained. Reuses exact candidate bytes, advances stable updates and public Web root, sets GitHub Latest, and requests TestFlight Beta App Review.
-- **Android stable hotfix** requires a stable draft on main, green tag CI and a successful signed Android workflow on that tag. Run `gh workflow run promote-android-manifest.yml --ref main -f version="$VERSION"` with the version without `v`. Verify the release certificate and digest before dispatch. Check the fixed APK URL and stable manifest afterwards. The release stays a draft and other channels stay unchanged.
-- **Stable-only draft**: stages signed packages and Web snapshot as a GitHub draft, starts CI on the exact tag; builds no iOS package and sends no invitations until promotion.
 - **Migrations**: must keep supported clients and the rollback backend compatible with the production database.
-- **Beta opt-in**: operators grant **启用测试版** in account detail using the dedicated beta credential. **接收测试版** in **检查更新** opts the account in; revoking eligibility clears beta selection without affecting stored product data. Pre-setting stable builds need `/beta/me/about?beta-setup=1` or the signed beta installer first.
-- **Retention**: Web executor keeps the newest 5 snapshots plus current/previous for both channels. `retain-native.yml` (OSS read/list/delete scoped to release bucket; preview with `apply` off) keeps 3 newest stable releases (all 3 native installers), 2 newest native betas (from versioned manifests across all targets, including promoted candidates), currently served update/Web versions, fixed URLs, and in-progress releases.
+- **Retention**: Web executor keeps the newest 5 snapshots plus `current` and `previous`. `retain-native.yml` (OSS read/list/delete scoped to release bucket; preview with `apply` off) keeps 3 newest published releases (all 3 native installers), currently served update/Web versions, fixed URLs, and in-progress releases.
 - **Approvals**: App Store publication and WeChat publication require separate approval.
-- **Versions**: `0.<minor>.<YYMMDDNN>` (`minor` in root `package.json`). Android `versionCode` = `YYMMDDNN`. iOS keeps the same marketing version; internal build is `YYMMDDNN`, stable-promoted external build is `YYMMDDNN.1` (pinned via `bundle.iOS.bundleVersion`; `tauri ios build --build-number` appends rather than replaces).
+- **Versions**: `0.<minor>.<YYMMDDNN>` (`minor` in root `package.json`). Android `versionCode` = `YYMMDDNN`. iOS keeps the same marketing version; TestFlight public build is `YYMMDDNN.1` (pinned via `bundle.iOS.bundleVersion`; `tauri ios build --build-number` appends rather than replaces).
 
 ## Flow & Workflows
 
-`release.yml` requires the verified SHA to match both the dispatch and checkout of `main` (beta waits for source CI, stable drafts can opt in with `require_ci=true`), bumps versions, updates `CHANGELOG.md`, builds Web, atomically pushes commit+tag (beta Release is prerelease, never Latest), dispatches tag CI, builds candidates, deploys `/beta/` Web, and updates beta manifests after verification.
+`release.yml` requires the verified SHA to match both the dispatch and checkout of `main` and waits for source CI, bumps versions, updates `CHANGELOG.md`, builds Web, atomically pushes commit+tag, publishes the GitHub Latest release, dispatches tag CI, deploys Web to `/`, and dispatches native builds (`android-release.yml`, `desktop-release.yml`, `ios-release.yml`).
 
 - `ci.yml`: aggregate `CI` check.
-- `release.yml`: tag, changelog, beta prerelease or stable candidate draft.
-- `desktop-release.yml` / `android-release.yml`: signed packages (+ beta manifests on beta).
-- `ios-release.yml`: TestFlight delivery.
-- `web-deploy.yml`: stage Web snapshot for stable or deploy `/beta/`.
-- `promote-stable.yml`: stable Web, OSS, GitHub Latest, TestFlight Beta App Review.
+- `release.yml`: tag, changelog, GitHub Latest release, and platform dispatches.
+- `desktop-release.yml` / `android-release.yml`: signed packages and production OSS manifests.
+- `ios-release.yml`: TestFlight upload and public Beta App Review submission.
+- `web-deploy.yml`: deploy production Web bundle to `/`.
 - `retain-native.yml`: prune superseded native OSS files.
 - `windows-install-check.yml`: Authenticode and clean Windows install/launch (`yonder-desktop.exe`, not `productName`).
 - `auto-release.yml`: manual, no publication.
 
 ## TestFlight & Failure Recovery
 
-- Regular beta uploads Internal Only (`YYMMDDNN`). Promotion builds `YYMMDDNN.1` from promoted commit, saves `testflight-upload.json`, and submits Beta App Review for existing **公测** group (preserve existing public link and 100-person limit).
+- `ios-release.yml` builds `YYMMDDNN.1`, saves `testflight-upload.json`, and submits Beta App Review for the existing **公测** group (preserve existing public link and 100-person limit).
 - Announce TestFlight only after the intended build is available and a non-team device can join and install (Apple may accept review while the public link refuses new testers). Never use a public Release IPA as fallback.
-- **Retry `promote-stable.yml`**: safe to rerun with the same tag if a later step fails.
-- **Review job failed**: rerun only that job using `testflight-upload.json`. If upload status is uncertain, check before re-uploading:
+- **Check upload status before retrying**:
 
   ```sh
   gh workflow run testflight-status.yml --ref main -f bundle_id=net.yonderbot.app -f build_number=26121501.1
@@ -52,14 +43,14 @@ The app name is 小未 in every locale. Keep the existing bundle identifiers and
   ```sh
   gh workflow run android-release.yml --ref main -f version="$VERSION" -f expected_commit="$RELEASE_SHA" -f reuse_signed_apk=true
   ```
-- **Changed source or already-published signed bytes**: publish a new beta (TestFlight also requires a new build number after upload).
+- **Changed source or already-published signed bytes**: publish a new release (TestFlight also requires a new build number after upload).
 
 ## Secrets & Repository Variables
 
 Name / Used by / Scope
 
 - `GITHUB_TOKEN` · Built-in; all workflows
-- `ALIBABA_CLOUD_ACCESS_KEY_ID`, `ALIBABA_CLOUD_ACCESS_KEY_SECRET` · `desktop-release`, `android-release`, `promote-stable`, `retain-native` (Hangzhou OSS, V4 signing)
+- `ALIBABA_CLOUD_ACCESS_KEY_ID`, `ALIBABA_CLOUD_ACCESS_KEY_SECRET` · `desktop-release`, `android-release`, `retain-native` (Hangzhou OSS, V4 signing)
 - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` · `android-release`
 - `YONDER_FIREBASE_ANDROID_CONFIG_BASE64` · Android client config (`net.yonderbot.app`); no service-account files
 - `IOS_DISTRIBUTION_CERT_P12_BASE64`, `IOS_DISTRIBUTION_CERT_PASSWORD`, `IOS_PROVISIONING_PROFILE_BASE64`, `IOS_TEAM_ID` · `ios-release`
@@ -67,7 +58,7 @@ Name / Used by / Scope
 - `IOS_RECORDING_PROVISIONING_PROFILE_BASE64` · Optional `net.yonderbot.app.recording` profile (falls back to ASC automation)
 - `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY` · `desktop-release` (Developer ID Application, team `D4UZU32UN9`)
 - `MACOS_COMMUNICATION_PROFILE_BASE64` · `dev.yonder.desktop` Developer ID profile
-- `ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_PRIVATE_KEY_BASE64` · `ios-release`, `promote-stable`, `testflight-status`, `desktop-release`
+- `ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_PRIVATE_KEY_BASE64` · `ios-release`, `testflight-status`, `desktop-release`
 - `TAURI_UPDATER_PUBKEY`, `TAURI_UPDATER_PRIVATE_KEY`, `TAURI_UPDATER_KEY_PASSWORD` · `desktop-release` (independent of OS signing)
 - `DEPLOY_SSH_KEY` · `web-deploy` (restricted key; see `docs/operations/web-deploy.md`)
 - `YONDER_MINI_SUBSCRIBE_TEMPLATE_ID` · WeChat one-time subscription (disabled unless set)
@@ -103,9 +94,9 @@ Record tag, build number, and installation. Separate OS permission, session regi
 
 ## Ready Gates & Guards
 
-- **macOS / Windows**: `https://dl.zethai.cn/[beta/]desktop/{darwin,windows}.json` after signature + public byte verification; macOS checks notarization staples and `spctl -t open --context context:primary-signature` on the dmg.
-- **Android**: `https://dl.zethai.cn/[beta/]android/latest.json` (APK size, SHA-256, `apksigner verify --print-certs` release key; stable also checks fixed alias).
-- **Web**: live origin `/[beta/]version.json` and nginx `build-version.json` match version and commit.
+- **macOS / Windows**: `https://dl.zethai.cn/desktop/{darwin,windows}.json` after signature + public byte verification; macOS checks notarization staples and `spctl -t open --context context:primary-signature` on the dmg.
+- **Android**: `https://dl.zethai.cn/android/latest.json` (APK size, SHA-256, `apksigner verify --print-certs` release key, and fixed alias).
+- **Web**: live origin `/version.json` and nginx `build-version.json` match version and commit.
 - **iOS**: `Info.plist` requires `ITSAppUsesNonExemptEncryption=false`; ready only when confirmed in App Store Connect (processing, review, expiry) or installed via TestFlight by a member of the target group.
 - **Code guards**: run `npm run check` (`changelog.mjs --check`); `CHANGELOG.md` required; keep `#[cfg_attr(mobile, tauri::mobile_entry_point)]` in `lib.rs`; Android `--rebuild` allows equal `versionCode` only (`--repair` requires identical digest); `windows-install-check.yml` needs `GH_REPO: ${{ github.repository }}`.
 

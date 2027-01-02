@@ -17,10 +17,8 @@ import {
 	useSearchParams,
 } from "react-router";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
-import { isTauri } from "../lib/keychain.ts";
 import { DeviceWelcomeGate } from "../pages/setup/device-welcome.tsx";
 import { SessionPending, Splash } from "../pages/splash.tsx";
-import { BETA_PATH, browserBeta } from "../updates/channel-path.ts";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { preloadFrameView } from "./lazy-tabs.ts";
 import { legacyRedirectRoutes } from "./legacy-redirects.tsx";
@@ -50,10 +48,9 @@ const publicRoutes = [
 ];
 
 export function preloadPublicEntry(pathname: string) {
-	const localPath = !isTauri() && browserBeta(pathname) ? pathname.slice(BETA_PATH.length) || "/" : pathname;
-	const route = publicRoutes.find(({ path }) => matchPath(path, localPath));
+	const route = publicRoutes.find(({ path }) => matchPath(path, pathname));
 	if (route) void route.load().catch(() => undefined);
-	else preloadMemberCard(localPath);
+	else preloadMemberCard(pathname);
 }
 
 const SetupPage = lazy(() => import("../pages/setup/setup-page.tsx").then((module) => ({ default: module.SetupPage })));
@@ -77,8 +74,7 @@ const GroupChatPreviewLink = groupPreview
 	? lazy(() => import("../dev/group-chat-preview.tsx").then((module) => ({ default: module.GroupChatPreviewLink })))
 	: null;
 
-const preview = typeof window !== "undefined" && !isTauri() && browserBeta(window.location.pathname);
-const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }], preview ? { basename: BETA_PATH } : {});
+const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }]);
 
 export function AppRouter() {
 	return <RouterProvider router={router} />;

@@ -1,9 +1,7 @@
-import { ApiError, NetworkError } from "@yonder/api-client";
-import { BUILD_VERSION, internalBuild, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
+import { BUILD_VERSION, internalBuild } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { isWindowsDesktopShell } from "../lib/platform.ts";
 import { type UpdateCandidate, type UpdateDriver, UpdateInstallError, type UpdatePlatform } from "./state.ts";
-import type { UpdateOffer } from "./update-offer.ts";
 import { compareVersions } from "./version.ts";
 
 export function updatePlatform(): UpdatePlatform | null {
@@ -24,51 +22,7 @@ function shellPlatform(): UpdatePlatform | null {
 	return /Macintosh|Mac OS X|Windows/i.test(ua) ? "desktop" : null;
 }
 
-type ReadOffer = (signal?: AbortSignal) => Promise<UpdateOffer | null>;
-
-async function checkOffer(readOffer: ReadOffer): Promise<UpdateOffer | null> {
-	const controller = new AbortController();
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => {
-			controller.abort();
-			reject(new Error("Update offer check timed out"));
-		}, 12_000);
-	});
-	try {
-		// The request may be waiting for a shared session refresh, which is not cancelled by its signal.
-		const read = readOffer(controller.signal).catch((error) => {
-			if (
-				!controller.signal.aborted &&
-				(error instanceof NetworkError || (error instanceof ApiError && [502, 503, 504].includes(error.status)))
-			)
-				return readOffer(controller.signal);
-			throw error;
-		});
-		return await Promise.race([read, timeout]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-// Promotion changes the release ID, but can keep the exact signed artifact.
-function packageKey(offer: UpdateOffer | null) {
-	if (!offer?.manifest || offer.manifest.version !== offer.version) return null;
-	const { platform, version, manifest } = offer;
-	if (platform === "android") {
-		const { url, sha256, versionCode } = parseAndroidManifest(manifest);
-		return JSON.stringify([platform, version, url, sha256, versionCode]);
-	}
-	if (platform !== "macos" && platform !== "windows") return null;
-	const target = platform === "macos" ? "darwin-aarch64" : "windows-x86_64";
-	const entry = (manifest.platforms as Record<string, unknown> | undefined)?.[target];
-	if (!entry || typeof entry !== "object" || !("url" in entry) || !("signature" in entry)) return null;
-	const { url, signature } = entry;
-	if (typeof url !== "string" || !url.trim() || typeof signature !== "string" || !signature.trim()) return null;
-	return JSON.stringify([platform, version, url, signature]);
-}
-
-export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): UpdateDriver {
+export function updateDriver(platform: UpdatePlatform): UpdateDriver {
 	return {
 		platform,
 		async check() {
@@ -77,46 +31,14 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 				const { checkInternal } = await import("./internal-driver.ts");
 				return checkInternal(platform);
 			}
-			const offer = readOffer ? await checkOffer(readOffer) : null;
-			if (readOffer && !offer?.manifest) return null;
-			const candidate = await (platform === "desktop" ? checkDesktop(offer) : checkAndroid(offer));
-			if (!candidate || !offer || !readOffer) return candidate;
-			const key = packageKey(offer);
-			if (!key || candidate.version !== offer.version) {
-				await candidate.close?.();
-				throw new Error("Invalid update package");
-			}
-			return {
-				...candidate,
-				packageKey: key,
-				async install(isCurrent) {
-					if (!candidate.isInstalled?.()) {
-						const current = await checkOffer(readOffer)
-							.then(packageKey)
-							.catch(() => null);
-						if (current !== key) throw new UpdateInstallError("offer");
-					}
-					await candidate.install?.(isCurrent);
-				},
-			};
+			return platform === "desktop" ? checkDesktop() : checkAndroid();
 		},
 	};
 }
 
-async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate | null> {
+async function checkDesktop(): Promise<UpdateCandidate | null> {
 	const updater = await import("@tauri-apps/plugin-updater");
-	let update: Awaited<ReturnType<typeof updater.check>>;
-	if (offer?.manifest) {
-		const { invoke } = await import("@tauri-apps/api/core");
-		const metadata = await invoke<ConstructorParameters<typeof updater.Update>[0] | null>("restore_channel_update", {
-			manifest: offer.manifest,
-			expectedVersion: offer.version,
-			returningToStable: NATIVE_BUILD_CHANNEL === "beta" && offer.channel === "stable",
-		});
-		update = metadata ? new updater.Update(metadata) : null;
-	} else {
-		update = await updater.check();
-	}
+	const update = await updater.check();
 	if (!update) return null;
 	let downloaded = 0;
 	let total = 0;
@@ -202,11 +124,11 @@ export function parseAndroidManifest(value: unknown): AndroidManifest {
 	};
 }
 
-async function checkAndroid(offer: UpdateOffer | null): Promise<UpdateCandidate | null> {
+async function checkAndroid(): Promise<UpdateCandidate | null> {
 	const { invoke, Channel } = await import("@tauri-apps/api/core");
 	const [current, raw] = await Promise.all([
 		invoke<{ versionCode: number }>("plugin:android-update|versionCode"),
-		offer?.manifest ?? invoke<unknown>("plugin:android-update|latest"),
+		invoke<unknown>("plugin:android-update|latest"),
 	]);
 	if (!Number.isSafeInteger(current.versionCode) || current.versionCode < 1)
 		throw new Error("Invalid installed version");

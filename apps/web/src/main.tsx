@@ -5,7 +5,6 @@ import { BUILD_VERSION } from "./lib/config.ts";
 import { isTauri } from "./lib/keychain.ts";
 import { isIosHomeScreenWebApp } from "./lib/platform.ts";
 import { registerWebAppWorker } from "./lib/web-push.ts";
-import { browserBeta } from "./updates/channel-path.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");
@@ -26,7 +25,6 @@ if (
 	import.meta.env.PROD &&
 	import.meta.env.VITE_YONDER_ENVIRONMENT !== "internal" &&
 	!isTauri() &&
-	!browserBeta(window.location.pathname) &&
 	window.isSecureContext &&
 	"serviceWorker" in navigator
 ) {

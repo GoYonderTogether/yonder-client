@@ -92,15 +92,11 @@ export async function uploadDesktopRelease({
 	bucket = BUCKET,
 	endpoint = REGION_ENDPOINT,
 	now = new Date(),
-	beta = false,
-	stageOnly = false,
 	dryRun = false,
 	log = console.log,
 	transport = { putObject, getObject, getPublicReleaseObject },
 }) {
-	if (beta && stageOnly) throw new Error("--beta 和 --stage-only 不能同时使用");
-	if (installerPath && (!stageOnly || target !== "darwin-aarch64"))
-		throw new Error("--installer 仅用于预置 macOS 正式制品");
+	if (installerPath && target !== "darwin-aarch64") throw new Error("--installer 仅用于 macOS 安装包");
 	const artifact = readFileSync(artifactPath);
 	if (!artifact.length) throw new Error("更新包为空");
 	const signature = verifyUpdaterSignature({
@@ -119,8 +115,7 @@ export async function uploadDesktopRelease({
 		publishedAt: now.toISOString(),
 	});
 	const platform = TARGETS[target];
-	const manifestKey = `${beta ? "beta/" : ""}desktop/${platform}.json`;
-	const candidateKey = `beta/desktop/${version}/${platform}.json`;
+	const manifestKey = `desktop/${platform}.json`;
 	const artifactKey = `desktop/${version}/${artifactName}`;
 	const installerName = `Yonder_${version}_aarch64.dmg`;
 	const installerKey = `desktop/${version}/${installerName}`;
@@ -129,7 +124,7 @@ export async function uploadDesktopRelease({
 	if (installer && (!installer.length || basename(installerPath) !== installerName))
 		throw new Error("macOS 安装包名称或内容不符合发布版本");
 	if (dryRun) {
-		log(`dry-run: ${artifactKey}, ${stageOnly ? candidateKey : manifestKey}`);
+		log(`dry-run: ${artifactKey}, ${manifestKey}`);
 		return { manifest, uploaded: false };
 	}
 	const existing = await transport.getObject({ key: manifestKey, credentials, bucket, endpoint });
@@ -143,25 +138,14 @@ export async function uploadDesktopRelease({
 		if (compareVersions(version, current.version) < 0)
 			throw new Error(`${version} 低于线上 ${current.version}，拒绝覆盖`);
 	}
-	const candidate = (beta || stageOnly) && (await transport.getObject({ key: candidateKey, ...location }));
-	if (candidate) {
-		const prior = JSON.parse(candidate.toString("utf8"));
-		if (prior.version !== version || prior.platforms?.[target]?.url !== manifest.platforms[target].url) {
-			throw new Error(`${candidateKey} 已锁定更新包`);
-		}
-		verifyUpdaterSignature({ artifact, signature: prior.platforms[target].signature, pubkey, version });
-	} else if (stageOnly) {
-		await stageArtifact({ key: artifactKey, body: artifact, transport, ...location });
-	} else {
-		await transport.putObject({
-			key: artifactKey,
-			body: artifact,
-			contentType: contentTypeFor(artifactName),
-			credentials,
-			bucket,
-			endpoint,
-		});
-	}
+	await transport.putObject({
+		key: artifactKey,
+		body: artifact,
+		contentType: contentTypeFor(artifactName),
+		credentials,
+		bucket,
+		endpoint,
+	});
 	// Do not advertise a signed artifact that the public updater could not actually download.
 	const publicArtifact = await transport.getPublicReleaseObject(artifactKey);
 	if (!publicArtifact.equals(artifact)) throw new Error(`${artifactKey} 公开下载与待发布更新包不一致`);
@@ -170,22 +154,16 @@ export async function uploadDesktopRelease({
 		const publicInstaller = await transport.getPublicReleaseObject(installerKey);
 		if (!publicInstaller.equals(installer)) throw new Error(`${installerKey} 公开下载与待发布安装包不一致`);
 	}
-	const publication = {
-		body: candidate || Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`),
+	await transport.putObject({
+		key: manifestKey,
+		body: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`),
 		contentType: "application/json; charset=utf-8",
 		ossHeaders: { "Cache-Control": "no-cache" },
 		credentials,
 		bucket,
 		endpoint,
-	};
-	if ((beta || stageOnly) && !candidate)
-		await transport.putObject({
-			...publication,
-			key: candidateKey,
-			ossHeaders: { ...publication.ossHeaders, ...(stageOnly ? NO_OVERWRITE : {}) },
-		});
-	if (!stageOnly) await transport.putObject({ ...publication, key: manifestKey });
-	log(`已上传 ${artifactKey}、${stageOnly ? candidateKey : manifestKey}`);
+	});
+	log(`已上传 ${artifactKey}、${manifestKey}`);
 	return { manifest, uploaded: true };
 }
 
@@ -211,8 +189,6 @@ async function main(argv) {
 			pubkey: process.env.TAURI_UPDATER_PUBKEY,
 			notes: notesPath ? readFileSync(notesPath, "utf8").trim() : undefined,
 			credentials: dryRun ? null : readCredentials(),
-			beta: argv.includes("--beta"),
-			stageOnly: argv.includes("--stage-only"),
 			dryRun,
 		});
 	} catch (error) {

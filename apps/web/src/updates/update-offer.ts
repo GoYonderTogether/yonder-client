@@ -1,14 +1,13 @@
 import { ApiError } from "@yonder/api-client";
-import { type ReleaseChannel, useData } from "@yonder/ui-data";
+import { useData } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BUILD_VERSION, internalBuild, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
-import { browserBeta } from "./channel-path.ts";
+import { BUILD_VERSION, internalBuild } from "../lib/config.ts";
 import { compareVersions } from "./version.ts";
 
 const PATH = "/v1/devices/update";
 const PLATFORMS = ["web", "macos", "windows", "android", "ios"] as const;
 export type UpdateOfferPlatform = (typeof PLATFORMS)[number];
-type Channel = ReleaseChannel | "testflight-internal" | "testflight-public";
+type Channel = "stable" | "testflight-public";
 export type UpdateOffer = {
 	id: string;
 	version: string;
@@ -26,19 +25,14 @@ function publicBuild(version: string) {
 	return suffix ? `${suffix}.1` : undefined;
 }
 
-export function updateOfferChannel(platform: UpdateOfferPlatform, choice: ReleaseChannel = "stable"): Channel | null {
+export function updateOfferChannel(platform: UpdateOfferPlatform): Channel | null {
 	if (internalBuild()) return null;
-	if (platform !== "ios") return choice;
+	if (platform !== "ios") return "stable";
 	if (import.meta.env.VITE_YONDER_UPDATE_CHANNEL === "testflight-public") {
 		const build = publicBuild(BUILD_VERSION);
 		return build && build === import.meta.env.VITE_YONDER_TESTFLIGHT_BUILD ? "testflight-public" : null;
 	}
-	return choice === "beta" ? "testflight-internal" : null;
-}
-
-export function installedReleaseChannel(platform: string): ReleaseChannel {
-	if (platform === "web") return browserBeta(window.location.pathname) ? "beta" : "stable";
-	return NATIVE_BUILD_CHANNEL;
+	return null;
 }
 
 export function trustedTestFlightUrl(value: unknown): string | undefined {
@@ -56,7 +50,6 @@ export function readUpdateOffer(
 	platform: string,
 	channel: Channel,
 	current = BUILD_VERSION,
-	installedChannel: ReleaseChannel = "stable",
 ): UpdateOffer | null {
 	if (!PLATFORMS.some((item) => item === platform)) return null;
 	const raw = (value as { release?: unknown } | null)?.release;
@@ -66,7 +59,7 @@ export function readUpdateOffer(
 		typeof data.id !== "string" ||
 		!/^[A-Za-z0-9:._-]{1,128}$/.test(data.id) ||
 		data.platform !== platform ||
-		!(data.channel === channel || (channel === "beta" && data.channel === "stable")) ||
+		data.channel !== channel ||
 		typeof data.version !== "string" ||
 		data.version.length > 48
 	)
@@ -90,12 +83,7 @@ export function readUpdateOffer(
 			return null;
 	}
 	try {
-		const order = compareVersions(data.version, current);
-		const returning =
-			installedChannel === "beta" &&
-			channel === "stable" &&
-			(platform === "web" || platform === "macos" || platform === "windows");
-		if (order === 0 || (order < 0 && !returning)) return null;
+		if (compareVersions(data.version, current) <= 0) return null;
 	} catch {
 		return null;
 	}
@@ -120,26 +108,25 @@ export function readUpdateOffer(
 }
 
 /** A socket event is a hint, never an installer URL; the authenticated endpoint is authoritative. */
-export function useUpdateOffer(owner: string | undefined, platform: string, choice: ReleaseChannel) {
+export function useUpdateOffer(owner: string | undefined, platform: string) {
 	const { client, realtime, storage } = useData();
 	const channel = PLATFORMS.some((item) => item === platform)
-		? updateOfferChannel(platform as UpdateOfferPlatform, choice)
+		? updateOfferChannel(platform as UpdateOfferPlatform)
 		: null;
-	const installedChannel = installedReleaseChannel(platform);
 	const scope = owner && channel ? `${owner}:${platform}:${BUILD_VERSION}:${channel}` : null;
 	const readSelection = useCallback(
 		async (signal?: AbortSignal, allowAppStore = false) => {
-			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
+			const selected = allowAppStore && platform === "ios" ? "stable" : channel;
 			if (internalBuild() || !owner || !selected) return { offer: null };
 			const path =
 				selected === "testflight-public"
 					? `${PATH}?channel=${selected}&build=${import.meta.env.VITE_YONDER_TESTFLIGHT_BUILD}`
-					: `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
+					: `${PATH}?channel=${selected}&productLinks=1`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });
 				const data = reply as { release?: unknown; upToDate?: unknown } | null;
 				return {
-					offer: readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel),
+					offer: readUpdateOffer(reply, platform, selected, BUILD_VERSION),
 					upToDate: data?.release === null && data.upToDate === true,
 				};
 			} catch (error) {
@@ -147,7 +134,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 				throw error;
 			}
 		},
-		[client, owner, channel, choice, installedChannel, platform],
+		[client, owner, channel, platform],
 	);
 	const readOffer = useCallback(
 		async (signal?: AbortSignal, allowAppStore = false) => (await readSelection(signal, allowAppStore)).offer,
@@ -201,11 +188,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 				void check();
 		});
 		const foreground = () => {
-			if (
-				document.visibilityState === "visible" &&
-				(platform === "android" || channel !== "stable" || installedChannel === "beta")
-			)
-				void check();
+			if (document.visibilityState === "visible" && (platform === "android" || channel !== "stable")) void check();
 		};
 		// Android's installer-ready OS notification opens/resumes the same app, not a chat route.
 		document.addEventListener("visibilitychange", foreground);
@@ -216,7 +199,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 			unEvent();
 			document.removeEventListener("visibilitychange", foreground);
 		};
-	}, [realtime, scope, channel, installedChannel, platform, readSelection]);
+	}, [realtime, scope, channel, platform, readSelection]);
 
 	const refresh = useCallback(async () => {
 		const next = await readSelection();
