@@ -8,6 +8,10 @@ on:
         description: Release tag，例如 v0.3.26111301
         required: true
         type: string
+      stage_public_site:
+        description: 从已发布的公测标签预置正式官网，不切换 Web 入口
+        type: boolean
+        default: false
       stage_only:
         description: 为正式草稿预置快照
         type: boolean
@@ -44,6 +48,10 @@ jobs:
           state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq \
             'if .isDraft and (.isPrerelease | not) then "stable-draft"
              elif (.isDraft | not) and .isPrerelease then "beta" else "other" end')
+          if [[ "$STAGE_ONLY" = true && "${STAGE_PUBLIC_SITE:-false}" = true ]]; then
+            echo "::error::不能同时指定正式草稿和公测标签"
+            exit 1
+          fi
           case "$STAGE_ONLY:$state" in
             true:stable-draft|false:beta) ;;
             true:*) echo "::error::$TAG 不是正式发布草稿"; exit 1 ;;
@@ -63,6 +71,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         env:
           TAG: ${{ inputs.tag }}
+          STAGE_PUBLIC_SITE: ${{ inputs.stage_public_site }}
           STAGE_ONLY: ${{ inputs.stage_only }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -71,6 +80,8 @@ jobs:
     needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      STAGE_ONLY: ${{ inputs.stage_only || inputs.stage_public_site }}
     steps:
       - name: 配置部署 key
         run: |
@@ -102,7 +113,6 @@ jobs:
         env:
           V: ${{ needs.resolve.outputs.version }}
           SHORT: ${{ needs.resolve.outputs.short }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - uses: actions/checkout@v4
         if: steps.live.outputs.deploy == 'true'
@@ -136,8 +146,6 @@ jobs:
           else
             npm run build
           fi
-        env:
-          STAGE_ONLY: ${{ inputs.stage_only }}
 
       # 执行器要求包里有 index.html、version.json、yonder-sw.js；build-version.json 是它部署后在服务器本地核对的文件。
       - name: 写版本文件
@@ -169,7 +177,6 @@ jobs:
           }
           JS
         env:
-          STAGE_ONLY: ${{ inputs.stage_only }}
           V: ${{ needs.resolve.outputs.version }}
           SHA: ${{ needs.resolve.outputs.sha }}
 
@@ -201,7 +208,6 @@ jobs:
           V: ${{ needs.resolve.outputs.version }}
           SHORT: ${{ needs.resolve.outputs.short }}
           BUNDLE_SHA: ${{ steps.bundle.outputs.sha }}
-          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - name: 结果
         if: always()
@@ -226,4 +232,3 @@ jobs:
           V: ${{ needs.resolve.outputs.version }}
           SHA: ${{ needs.resolve.outputs.sha }}
           DEPLOY: ${{ steps.live.outputs.deploy }}
-          STAGE_ONLY: ${{ inputs.stage_only }}

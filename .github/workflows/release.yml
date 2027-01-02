@@ -35,6 +35,11 @@ on:
         required: false
         default: false
         type: boolean
+      stage_public_site:
+        description: 全端公测同时预置正式官网，不切换 Web 入口
+        required: false
+        default: false
+        type: boolean
       stable_only:
         description: 只准备正式版候选，不更新测试渠道或派发 TestFlight
         required: false
@@ -73,10 +78,15 @@ jobs:
           INPUT_REF: ${{ inputs.ref }}
           STABLE_ONLY: ${{ inputs.stable_only }}
           ANDROID_ONLY: ${{ inputs.android_only }}
+          STAGE_PUBLIC_SITE: ${{ inputs.stage_public_site }}
         run: |
           set -euo pipefail
           [[ "$INPUT_REF" = main && "$GITHUB_REF" = refs/heads/main && "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]] ||
             { echo "::error::需要 main 和已验证的 40 位 expected_sha"; exit 1; }
+          if [[ "${STAGE_PUBLIC_SITE:-false}" = true && ( "$STABLE_ONLY" = true || "$ANDROID_ONLY" = true ) ]]; then
+            echo "::error::公测预置官网仅用于全端公测"
+            exit 1
+          fi
           if [[ "${PINNED_BETA:-false}" = true ]]; then
             [[ "$STABLE_ONLY" = false && "$ANDROID_ONLY" = false ]] || exit 1
             # Only a previous main tip in this release cycle, never a merged topic or a detached snapshot.
@@ -213,8 +223,9 @@ jobs:
       - name: Dispatch beta web deployment
         if: ${{ !inputs.stable_only && !inputs.android_only }}
         continue-on-error: true
-        run: gh workflow run web-deploy.yml --ref "v$VERSION" -f "tag=v$VERSION"
+        run: gh workflow run web-deploy.yml --ref "v$VERSION" -f "tag=v$VERSION" -f "stage_public_site=$STAGE_PUBLIC_SITE"
         env:
+          STAGE_PUBLIC_SITE: ${{ inputs.stage_public_site }}
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # GITHUB_TOKEN 创建的 Release 不触发 release: published。iOS 只派发内测，不公开 IPA。
