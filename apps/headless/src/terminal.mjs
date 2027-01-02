@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
@@ -14,6 +14,18 @@ const HEAD_BYTES = 16_384;
 const MARKER = "\n... [truncated] ...\n";
 const TAIL_BYTES = MAX_OUTPUT_BYTES - HEAD_BYTES - MARKER.length;
 const DEFAULT_FOREGROUND_MS = 10_000;
+
+let cachedWinShell = null;
+
+function resolveWindowsShell() {
+	if (cachedWinShell) return cachedWinShell;
+	const probe = spawnSync("pwsh.exe", ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], {
+		stdio: "ignore",
+		windowsHide: true,
+	});
+	cachedWinShell = probe.status === 0 ? "pwsh.exe" : "powershell.exe";
+	return cachedWinShell;
+}
 
 // Withhold a partial character until the next read. Offsets always count file bytes,
 // including malformed bytes which may decode to a larger replacement character.
@@ -65,10 +77,10 @@ async function readLog(job, requested) {
 
 function spawnShell(command, workdir, useStdin) {
 	if (process.platform === "win32") {
-		// Windows PowerShell otherwise uses the system code page for redirected pipes.
-		const utf8 = "$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false);";
-		const input = useStdin ? "[Console]::InputEncoding = $OutputEncoding;" : "";
-		return spawn("powershell.exe", ["-NoProfile", "-Command", `${utf8}${input}\n${command}`], {
+		const shell = resolveWindowsShell();
+		const utf8Prefix =
+			"$__u=[System.Text.UTF8Encoding]::new($false);try{[Console]::InputEncoding=$__u}catch{};try{[Console]::OutputEncoding=$__u}catch{};try{$OutputEncoding=$__u}catch{};";
+		return spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", `${utf8Prefix}\n${command}`], {
 			cwd: workdir,
 			stdio: [useStdin ? "pipe" : "ignore", "pipe", "pipe"],
 			windowsHide: true,

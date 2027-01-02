@@ -17,7 +17,14 @@ import type { VisitRelayAction } from "./visit-relay.tsx";
 import { SendRetry } from "./voice-retry.tsx";
 
 type PickerMode = "album" | "pickOnce" | "photos" | "camera" | "documents";
-type PickerRequest = { scope: string; mode: PickerMode; photoIds?: string[]; limit: number; sendOriginal: boolean };
+type PickerRequest = {
+	scope: string;
+	mode: PickerMode;
+	photoIds?: string[];
+	editedFiles?: ReadonlyMap<string, File>;
+	limit: number;
+	sendOriginal: boolean;
+};
 
 export function useIosComposerAttachments({
 	scope,
@@ -85,6 +92,31 @@ export function useIosComposerAttachments({
 				report("tooManyFiles");
 				return;
 			}
+			if (active.mode === "photos" && active.photoIds?.length && active.editedFiles?.size) {
+				const edited = active.editedFiles;
+				const uneditedIds = active.photoIds.filter((id) => !edited.has(id));
+				if (!uneditedIds.length) {
+					return { files: active.photoIds.map((id) => edited.get(id) as File) };
+				}
+				const result = await pickIphoneAttachments({
+					documents: false,
+					camera: false,
+					photoIds: uneditedIds,
+					allowPhotoFit: direct && !active.sendOriginal,
+					limit: uneditedIds.length,
+					signal: controller.signal,
+					onImport: () => setImportedRequest(active),
+				});
+				if (!result.files.length && result.issue) return result;
+				let cursor = 0;
+				const ordered: File[] = [];
+				for (const id of active.photoIds) {
+					const local = edited.get(id);
+					if (local) ordered.push(local);
+					else if (cursor < result.files.length) ordered.push(result.files[cursor++] as File);
+				}
+				return result.issue ? { files: ordered, issue: result.issue } : { files: ordered };
+			}
 			return pickIphoneAttachments({
 				documents: active.mode === "documents",
 				camera: active.mode === "camera",
@@ -130,7 +162,12 @@ export function useIosComposerAttachments({
 		return () => document.removeEventListener("click", dismiss, true);
 	}, [active, addButton, albumOpen, open]);
 
-	function choose(mode: PickerMode, photoIds?: string[], sendOriginal = false) {
+	function choose(
+		mode: PickerMode,
+		photoIds?: string[],
+		sendOriginal = false,
+		editedFiles?: ReadonlyMap<string, File>,
+	) {
 		if (active) return;
 		if (!limit || (photoIds && photoIds.length > limit)) {
 			showIssue("tooManyFiles");
@@ -145,6 +182,7 @@ export function useIosComposerAttachments({
 			limit,
 			sendOriginal: mode === "documents" || sendOriginal,
 			...(photoIds?.length ? { photoIds } : {}),
+			...(editedFiles?.size ? { editedFiles } : {}),
 		});
 	}
 
@@ -247,7 +285,7 @@ export function IosComposerAttachmentPanel({
 					issue={picker.issue}
 					onClose={picker.close}
 					onSelectOnce={() => picker.choose("pickOnce")}
-					onSend={(ids, original) => picker.choose("photos", ids, original)}
+					onSend={(ids, original, editedFiles) => picker.choose("photos", ids, original, editedFiles)}
 				/>
 			) : null}
 		</>

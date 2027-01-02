@@ -338,7 +338,7 @@ function main() {
 		fs.mkdirSync(outDir, { recursive: true });
 		for (const f of fs.readdirSync(outDir)) if (/^page-\d+\.png$/.test(f)) fs.unlinkSync(path.join(outDir, f));
 		const exe = findPdftoppm();
-		const probe = spawnSync(exe, ["-v"], { encoding: "utf8" });
+		const probe = spawnSync(exe, ["-v"], { encoding: "utf8", windowsHide: true });
 		if (probe.error) {
 			check("rasterize", false, `cannot run ${exe}: ${probe.error.code ?? probe.error.message}`);
 		} else {
@@ -350,6 +350,7 @@ function main() {
 					{
 						encoding: "utf8",
 						timeout: 120000,
+						windowsHide: true,
 					},
 				);
 				const produced = fs.readdirSync(outDir).find((f) => new RegExp(`^page-0*${p}\\.png$`).test(f));

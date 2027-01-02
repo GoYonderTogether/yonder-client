@@ -89,14 +89,50 @@ pub fn execute(entry: &Path, workdir: &Path, input: &Value, cancelled: &AtomicBo
         Ok(bytes) if bytes.len() <= MAX_STDIN_BYTES => bytes,
         _ => return Outcome::fail("invalid_arguments"),
     };
-    let mut command = Command::new(entry);
+    #[cfg(windows)]
+    let (mut command, extra_env) = {
+        let rt_layout = crate::env_paths::runtime_root().map(crate::env_paths::Layout::new);
+        let plans = rt_layout
+            .as_ref()
+            .zip(crate::env_manifest::platform_key())
+            .map(|(layout, platform)| {
+                let manifest = crate::env_manifest::Manifest::embedded();
+                let env = crate::env_store::EnvJson::read(layout);
+                crate::env_shims::plans(layout, &manifest, platform, &env)
+            })
+            .unwrap_or_default();
+        let target_of = |name: &str| {
+            plans
+                .iter()
+                .find(|p| p.name == name && p.script.is_none())
+                .map(|p| p.target.clone())
+        };
+        let rt_python = target_of("python3").or_else(|| target_of("python"));
+        let rt_node = target_of("node");
+        let ps = crate::windows_process::resolve_powershell();
+        let (program, args) = crate::windows_process::resolve_connector_entry_windows(
+            entry,
+            rt_python.as_deref(),
+            rt_node.as_deref(),
+            &ps,
+        );
+        let mut cmd = Command::new(program);
+        cmd.args(args);
+        let env = crate::windows_process::custom_connector_env_windows(
+            |name| std::env::var(name).ok(),
+            rt_layout.as_ref().map(|l| l.bin()).as_deref(),
+        );
+        (cmd, env)
+    };
+    #[cfg(not(windows))]
+    let (mut command, extra_env) = (Command::new(entry), environment());
     command
         .current_dir(workdir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .env_clear();
-    for (name, value) in environment() {
+    for (name, value) in extra_env {
         command.env(name, value);
     }
     #[cfg(unix)]
@@ -106,20 +142,12 @@ pub fn execute(entry: &Path, workdir: &Path, input: &Value, cancelled: &AtomicBo
         // rule the terminal runner uses for a shell command.
         command.process_group(0);
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: keep connector subprocesses headless.
-        command.creation_flags(0x0000_0200 | 0x0800_0000);
-    }
-    let mut child = match command.spawn() {
+    let mut child = match crate::windows_process::spawn_hidden_in_job(&mut command) {
         Ok(child) => child,
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return Outcome::fail("entry_not_executable"),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Outcome::fail("entry_missing"),
         Err(_) => return Outcome::fail("entry_unavailable"),
     };
-    #[cfg(windows)]
-    let _ = crate::shell_process_windows::assign(child.id());
     if let Some(mut stdin) = child.stdin.take() {
         // A package that never reads its input must not fail the call when the pipe closes on it.
         let _ = stdin.write_all(&payload);

@@ -110,8 +110,9 @@ export function ConversationMessages({
 	const notice = useAppNotice();
 	const draft = useContext(ComposerQuoteContext);
 	const ownedBotChat = isOwnedBotChat(conversation, person, bot, contacts);
-	const isPrivateMainChat =
-		ownedBotChat && conversation.kind !== "group" && !conversation.visit && conversation.isPrimary;
+	const isPrivateMainChat = Boolean(
+		ownedBotChat && conversation.kind !== "group" && !conversation.visit && conversation.isPrimary,
+	);
 	const personRefsByMessage = useConversationPersonReferences(conversation.id, items, isPrivateMainChat);
 	const senderName = (id: string) =>
 		conversation.members.find((member) => member.memberId === id)?.displayName ||

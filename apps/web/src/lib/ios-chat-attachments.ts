@@ -2,8 +2,18 @@ import { isTauri } from "./keychain.ts";
 
 export type IosAttachmentIssue = "pickFailed" | "fileTooLarge" | "tooManyFiles" | "cameraUnavailable" | "cameraDenied";
 export type IosPhotoAccess = "undetermined" | "full" | "limited" | "denied" | "restricted";
-export type IosRecentPhoto = { id: string; createdAt: number | null };
-export type IosPhotoAlbum = { id: string; title: string };
+export type IosRecentPhoto = {
+	id: string;
+	createdAt: number | null;
+	mediaType?: "image" | "video";
+	duration?: number | null;
+};
+export type IosPhotoAlbum = {
+	id: string;
+	title: string;
+	count?: number;
+	coverId?: string | null;
+};
 
 type PickedFile = { index: number; name: string; mime: string };
 type PickResult = { files?: PickedFile[]; issue?: IosAttachmentIssue | null };

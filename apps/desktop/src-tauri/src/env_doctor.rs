@@ -163,12 +163,24 @@ fn run_argv(layout: &Layout, manifest: &Manifest, platform: &str, env: &EnvJson,
     let mut extra: Vec<(String, String)> = Vec::new();
     let shim = layout.shim_file(&argv[0]);
     if cfg!(windows) {
-        let plan = env_shims::plans(layout, manifest, platform, env)
-            .into_iter()
+        let plans = env_shims::plans(layout, manifest, platform, env);
+        let plan = plans
+            .iter()
             .find(|p| p.name == argv[0])
             .ok_or_else(|| format!("{} is not installed", argv[0]))?;
-        command = Command::new(&plan.target);
-        extra = plan.env;
+        if let Some((runner, script)) = &plan.script {
+            let runner_plan = plans
+                .iter()
+                .find(|p| &p.name == runner && p.script.is_none())
+                .ok_or_else(|| format!("{runner} is not installed"))?;
+            command = Command::new(&runner_plan.target);
+            command.arg(script);
+            extra = runner_plan.env.clone();
+            extra.extend(plan.env.clone());
+        } else {
+            command = Command::new(&plan.target);
+            extra = plan.env.clone();
+        }
     } else if shim.is_file() {
         command = Command::new(&shim);
     } else if argv[0] == "sh" {
@@ -177,11 +189,7 @@ fn run_argv(layout: &Layout, manifest: &Manifest, platform: &str, env: &EnvJson,
         return Err(format!("{} is not installed", argv[0]));
     }
     command.args(&argv[1..]).current_dir(&layout.root);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
+    crate::windows_process::hide_console(&mut command);
     env_shell::apply_with(&mut command, layout);
     for (key, value) in extra {
         let merged = match std::env::var(&key) {

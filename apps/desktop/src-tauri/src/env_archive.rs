@@ -153,7 +153,9 @@ fn msi_command(archive: &Path) -> std::process::Command {
 #[cfg(windows)]
 fn msi(archive: &Path, dest: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let status = msi_command(archive)
+    let mut command = msi_command(archive);
+    crate::windows_process::hide_console(&mut command);
+    let status = command
         // `raw_arg`: msiexec wants TARGETDIR="path with spaces" as one token with the quotes.
         .raw_arg(format!("TARGETDIR=\"{}\"", dest.display()))
         .status()

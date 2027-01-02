@@ -370,7 +370,8 @@ export async function runDaemon({ log = console.log } = {}) {
 			}
 			if (msg?.type === "connectors.changed") void refreshReady();
 			if (msg?.type === "connector.command.cancelled") activeReads.get(msg.commandId)?.controller.abort();
-			if (relay && (msg?.type === "provider.relay.request" || msg?.type === "provider.relay.cancel")) void relay(msg);
+			if (relay && (msg?.type === "provider.relay.request" || msg?.type === "provider.relay.cancel"))
+				void relay(msg).catch(() => log("[yonder-headless] model relay closed"));
 			if (msg?.type === "connector.command" && msg.command) {
 				void handleCommand(msg.command, ws, lifetime.signal);
 			}

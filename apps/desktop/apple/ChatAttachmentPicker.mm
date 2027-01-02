@@ -29,10 +29,15 @@ static BOOL hasPhotoAccess() {
     return status == PHAuthorizationStatusAuthorized || status == PHAuthorizationStatusLimited;
 }
 
-static PHAsset *accessiblePhoto(NSString *identifier) {
+static PHAsset *accessibleAsset(NSString *identifier) {
     if (!hasPhotoAccess() || !identifier.length) return nil;
     PHAsset *asset = [PHAsset fetchAssetsWithLocalIdentifiers:@[identifier] options:nil].firstObject;
-    return asset.mediaType == PHAssetMediaTypeImage && !asset.hidden ? asset : nil;
+    if (!asset || asset.hidden) return nil;
+    return (asset.mediaType == PHAssetMediaTypeImage || asset.mediaType == PHAssetMediaTypeVideo) ? asset : nil;
+}
+
+static PHAsset *accessiblePhoto(NSString *identifier) {
+    return accessibleAsset(identifier);
 }
 
 static void replyData(void *context, DataCallback reply, NSData *data) {
@@ -67,10 +72,25 @@ extern "C" void yonder_ios_observe_chat_photos(void *webview) {
     objc_setAssociatedObject(view, &photoObserverKey, observer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static PHFetchOptions *imageOptions() {
+static PHFetchOptions *mediaOptions() {
     PHFetchOptions *options = [PHFetchOptions new];
-    options.predicate = [NSPredicate predicateWithFormat:@"mediaType == %d", PHAssetMediaTypeImage];
+    options.predicate = [NSPredicate predicateWithFormat:@"mediaType == %d OR mediaType == %d",
+                         PHAssetMediaTypeImage, PHAssetMediaTypeVideo];
+    options.sortDescriptors = @[[NSSortDescriptor sortDescriptorWithKey:@"creationDate" ascending:NO]];
     return options;
+}
+
+static NSDictionary *albumEntry(PHAssetCollection *album, PHFetchOptions *options, BOOL useNullId) {
+    if (!album.localizedTitle.length) return nil;
+    PHFetchResult<PHAsset *> *result = [PHAsset fetchAssetsInAssetCollection:album options:options];
+    if (!result.count) return nil;
+    NSString *coverId = result.firstObject.localIdentifier;
+    return @{
+        @"id": useNullId ? @"" : album.localIdentifier,
+        @"title": album.localizedTitle,
+        @"count": @(result.count),
+        @"coverId": coverId ?: NSNull.null,
+    };
 }
 
 extern "C" void yonder_ios_chat_photo_albums(void *context, DataCallback reply) {
@@ -79,23 +99,50 @@ extern "C" void yonder_ios_chat_photo_albums(void *context, DataCallback reply) 
         replyData(context, reply, [@"[]" dataUsingEncoding:NSUTF8StringEncoding]);
         return;
     }
-    PHFetchOptions *options = imageOptions();
-    options.fetchLimit = 1;
+    PHFetchOptions *options = mediaOptions();
     NSMutableArray *albums = [NSMutableArray array];
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    NSArray<NSNumber *> *smartOrder = @[
+        @(PHAssetCollectionSubtypeSmartAlbumUserLibrary),
+        @(PHAssetCollectionSubtypeSmartAlbumFavorites),
+        @(PHAssetCollectionSubtypeSmartAlbumVideos),
+        @(PHAssetCollectionSubtypeSmartAlbumSelfPortraits),
+        @(PHAssetCollectionSubtypeSmartAlbumLivePhotos),
+        @(PHAssetCollectionSubtypeSmartAlbumDepthEffect),
+        @(PHAssetCollectionSubtypeSmartAlbumScreenshots),
+        @(PHAssetCollectionSubtypeSmartAlbumPanoramas),
+    ];
+    for (NSNumber *subtype in smartOrder) {
+        PHFetchResult<PHAssetCollection *> *collections = [PHAssetCollection fetchAssetCollectionsWithType:
+            PHAssetCollectionTypeSmartAlbum subtype:(PHAssetCollectionSubtype)subtype.integerValue options:nil];
+        PHAssetCollection *album = collections.firstObject;
+        if (!album || [seen containsObject:album.localIdentifier]) continue;
+        BOOL isRecents = subtype.integerValue == PHAssetCollectionSubtypeSmartAlbumUserLibrary;
+        NSDictionary *entry = albumEntry(album, options, isRecents);
+        if (entry) {
+            [seen addObject:album.localIdentifier];
+            [albums addObject:entry];
+        }
+    }
+    NSMutableArray *userAlbums = [NSMutableArray array];
     PHFetchResult<PHAssetCollection *> *collections = [PHAssetCollection fetchAssetCollectionsWithType:
         PHAssetCollectionTypeAlbum subtype:PHAssetCollectionSubtypeAny options:nil];
     for (PHAssetCollection *album in collections) {
-        if (album.localizedTitle.length && [PHAsset fetchAssetsInAssetCollection:album options:options].count) {
-            [albums addObject:@{ @"id": album.localIdentifier, @"title": album.localizedTitle }];
+        if ([seen containsObject:album.localIdentifier]) continue;
+        NSDictionary *entry = albumEntry(album, options, NO);
+        if (entry) {
+            [seen addObject:album.localIdentifier];
+            [userAlbums addObject:entry];
         }
     }
+    [userAlbums sortUsingComparator:^NSComparisonResult(NSDictionary *left, NSDictionary *right) {
+        return [left[@"title"] localizedStandardCompare:right[@"title"]];
+    }];
+    [albums addObjectsFromArray:userAlbums];
     if ([PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite] != PHAuthorizationStatusAuthorized) {
         [albums removeAllObjects];
     }
-    NSArray *sorted = [albums sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *left, NSDictionary *right) {
-        return [left[@"title"] localizedStandardCompare:right[@"title"]];
-    }];
-    replyData(context, reply, [NSJSONSerialization dataWithJSONObject:sorted options:0 error:nil]);
+    replyData(context, reply, [NSJSONSerialization dataWithJSONObject:albums options:0 error:nil]);
 }
 
 extern "C" void yonder_ios_chat_photo_page(const char *albumId, unsigned int offset, unsigned int limit,
@@ -104,8 +151,7 @@ extern "C" void yonder_ios_chat_photo_page(const char *albumId, unsigned int off
         replyData(context, reply, nil);
         return;
     }
-    PHFetchOptions *options = imageOptions();
-    options.sortDescriptors = @[[NSSortDescriptor sortDescriptorWithKey:@"creationDate" ascending:NO]];
+    PHFetchOptions *options = mediaOptions();
     options.fetchLimit = (NSUInteger)offset + limit + 1;
     PHFetchResult<PHAsset *> *photos;
     if (albumId) {
@@ -117,16 +163,19 @@ extern "C" void yonder_ios_chat_photo_page(const char *albumId, unsigned int off
         PHAssetCollection *album = [PHAssetCollection fetchAssetCollectionsWithLocalIdentifiers:@[identifier] options:nil].firstObject;
         photos = album ? [PHAsset fetchAssetsInAssetCollection:album options:options] : nil;
     } else {
-        photos = [PHAsset fetchAssetsWithMediaType:PHAssetMediaTypeImage options:options];
+        photos = [PHAsset fetchAssetsWithOptions:options];
     }
     NSMutableArray *assets = [NSMutableArray arrayWithCapacity:limit];
     NSMutableArray<NSString *> *ids = [NSMutableArray arrayWithCapacity:limit];
     for (NSUInteger index = offset; index < MIN(photos.count, (NSUInteger)offset + limit); ++index) {
         PHAsset *photo = photos[index];
         [ids addObject:photo.localIdentifier];
+        BOOL isVideo = photo.mediaType == PHAssetMediaTypeVideo;
         [assets addObject:@{
             @"id": photo.localIdentifier,
             @"createdAt": photo.creationDate ? @(photo.creationDate.timeIntervalSince1970 * 1000) : NSNull.null,
+            @"mediaType": isVideo ? @"video" : @"image",
+            @"duration": isVideo ? @(photo.duration) : NSNull.null,
         }];
     }
     // A Settings change can narrow the accessible library while a page is being read.
@@ -256,15 +305,24 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
 }
 
 - (void)importLibraryPhoto:(NSString *)identifier completion:(void (^)(NSDictionary *))done {
-    PHAsset *asset = accessiblePhoto(identifier);
+    PHAsset *asset = accessibleAsset(identifier);
     PHAssetResource *resource = nil;
     if (asset) {
+        BOOL isVideo = asset.mediaType == PHAssetMediaTypeVideo;
         for (PHAssetResource *candidate in [PHAssetResource assetResourcesForAsset:asset]) {
-            if (candidate.type == PHAssetResourceTypeFullSizePhoto) {
-                resource = candidate;
-                break;
+            if (isVideo) {
+                if (candidate.type == PHAssetResourceTypeFullSizeVideo) {
+                    resource = candidate;
+                    break;
+                }
+                if (candidate.type == PHAssetResourceTypeVideo) resource = candidate;
+            } else {
+                if (candidate.type == PHAssetResourceTypeFullSizePhoto) {
+                    resource = candidate;
+                    break;
+                }
+                if (candidate.type == PHAssetResourceTypePhoto) resource = candidate;
             }
-            if (candidate.type == PHAssetResourceTypePhoto) resource = candidate;
         }
     }
     if (!resource) {
@@ -273,7 +331,8 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
     }
     NSUInteger index = self.files.count;
     // Only default-send known still album photos get the larger temporary input budget.
-    BOOL mayFit = self.allowPhotoFit && !(asset.mediaSubtypes & PHAssetMediaSubtypePhotoLive) &&
+    BOOL mayFit = self.allowPhotoFit && asset.mediaType == PHAssetMediaTypeImage &&
+        !(asset.mediaSubtypes & PHAssetMediaSubtypePhotoLive) &&
         isResizableStillType(resource.uniformTypeIdentifier);
     NSFileManager *files = NSFileManager.defaultManager;
     NSURL *output = [self outputAt:index];

@@ -220,17 +220,66 @@ pub fn vars(layout: &Layout, path: Option<OsString>) -> Vec<(&'static str, OsStr
         entries.extend(std::env::split_paths(path));
     }
     let joined = std::env::join_paths(entries).unwrap_or_else(|_| layout.bin().into_os_string());
-    vec![
+    let mut out = vec![
         ("PATH", joined),
         ("YONDER_RUNTIME", layout.root.clone().into_os_string()),
         ("YONDER_ARTIFACT_SCRIPTS", layout.scripts().into_os_string()),
         ("PLAYWRIGHT_BROWSERS_PATH", layout.browsers().into_os_string()),
         ("PYTHONNOUSERSITE", OsString::from("1")),
-    ]
+    ];
+    #[cfg(windows)]
+    {
+        out.push(("PYTHONUTF8", OsString::from("1")));
+        out.push(("PYTHONIOENCODING", OsString::from("utf-8")));
+    }
+    out
 }
 
 pub fn apply_with(command: &mut Command, layout: &Layout) {
-    for (key, value) in vars(layout, std::env::var_os("PATH")) {
+    #[allow(unused_mut)]
+    let mut env_vars = vars(layout, std::env::var_os("PATH"));
+    #[cfg(windows)]
+    {
+        if let Some(platform) = crate::env_manifest::platform_key() {
+            let manifest = crate::env_manifest::Manifest::embedded();
+            let installed = crate::env_store::EnvJson::read(layout);
+            let plans = crate::env_shims::plans(layout, &manifest, platform, &installed);
+            // Put real `.exe` parent directories ahead of `runtime/bin` so `python`, `node`, and
+            // `soffice` bypass `.cmd` shim hops on Windows while keeping shims intact for tools
+            // like `pdftoppm` and `yonder-env`.
+            let mut exe_dirs: Vec<PathBuf> = Vec::new();
+            let mut seen_env = std::collections::BTreeSet::new();
+            for plan in &plans {
+                if plan.script.is_none() && plan.target.is_file() {
+                    if let Some(parent) = plan.target.parent() {
+                        let dir = parent.to_path_buf();
+                        if !exe_dirs.contains(&dir) {
+                            exe_dirs.push(dir);
+                        }
+                    }
+                }
+                for (key, value) in &plan.env {
+                    if seen_env.insert((key.clone(), value.clone())) {
+                        let merged = match std::env::var(key) {
+                            Ok(old) if !old.is_empty() => format!("{value};{old}"),
+                            _ => value.clone(),
+                        };
+                        command.env(key, merged);
+                    }
+                }
+            }
+            if !exe_dirs.is_empty() {
+                if let Some((_, path_val)) = env_vars.iter_mut().find(|(k, _)| *k == "PATH") {
+                    let mut combined = exe_dirs;
+                    combined.extend(std::env::split_paths(&*path_val));
+                    if let Ok(joined) = std::env::join_paths(combined) {
+                        *path_val = joined;
+                    }
+                }
+            }
+        }
+    }
+    for (key, value) in env_vars {
         command.env(key, value);
     }
 }

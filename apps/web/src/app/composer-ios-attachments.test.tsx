@@ -118,14 +118,15 @@ test("iPhone Plus opens an icon grid and Album chooses ordered photos across sou
 	fireEvent.click(tray.getByRole("button", { name: "Album" }));
 	expect(await screen.findByRole("dialog", { name: "Album" })).toBeVisible();
 	fireEvent.click(await screen.findByRole("button", { name: "Select photo 1" }));
-	fireEvent.click(await screen.findByRole("button", { name: "Recent photos" }));
-	fireEvent.click(screen.getByRole("button", { name: "Trip" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Recents" }));
+	fireEvent.click(screen.getByRole("menuitemradio", { name: /Trip/ }));
 	await waitFor(() =>
-		expect(invoke).toHaveBeenCalledWith(command("photo_page"), { albumId: "trip", offset: 0, limit: 36 }),
+		expect(invoke).toHaveBeenCalledWith(command("photo_page"), { albumId: "trip", offset: 0, limit: 48 }),
 	);
 	const trip = await screen.findByRole("button", { name: "Select photo 1", pressed: false });
 	fireEvent.click(trip);
-	expect(trip).toHaveTextContent("2");
+	expect(trip).toHaveAttribute("aria-pressed", "true");
+	expect(screen.getByText("2")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "Add (2)" }));
 	await waitFor(() =>
 		expect(invoke).toHaveBeenCalledWith(command("pick"), {
@@ -263,7 +264,7 @@ test("an open Album refreshes after limited Photos access changes", async () => 
 	act(() => void window.dispatchEvent(new Event("yonder-ios-photo-library-change")));
 	expect(await screen.findByRole("button", { name: "Select photo 1" })).toBeEnabled();
 	expect(invoke).not.toHaveBeenCalledWith(command("photo_access"), { request: true });
-	expect(invoke).toHaveBeenCalledWith(command("photo_page"), { albumId: null, offset: 0, limit: 36 });
+	expect(invoke).toHaveBeenCalledWith(command("photo_page"), { albumId: null, offset: 0, limit: 48 });
 });
 
 test("confirmed Album selections and Files send independently, while Camera failure sends nothing", async () => {
@@ -288,7 +289,7 @@ test("confirmed Album selections and Files send independently, while Camera fail
 	attach();
 	fireEvent.click(screen.getByRole("button", { name: "Album" }));
 	fireEvent.click(await screen.findByRole("button", { name: "Select photo 1" }));
-	fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+	fireEvent.click(screen.getByRole("button", { name: "Preview (1)" }));
 	await waitFor(() => expect(invoke).toHaveBeenCalledWith(command("photo_thumbnail"), { id: "photo", preview: true }));
 	fireEvent.click(screen.getByRole("button", { name: "Back to photos" }));
 	expect(screen.queryByRole("checkbox")).toBeNull();
@@ -481,4 +482,44 @@ test("failed direct photos keep local previews and a single retry, separately fr
 	expect(dialog).toHaveTextContent("a.jpg, b.jpg");
 	fireEvent.click(within(dialog).getByRole("button", { name: "Discard send" }));
 	expect(pickedFiles.discard).toHaveBeenCalledOnce();
+});
+
+test("WeChat picker toggles Original, expands fullscreen, and shows video duration badges", async () => {
+	invoke.mockImplementation(async (name: string, args) => {
+		if (name === command("photo_access")) return "full";
+		if (name === command("photo_albums")) return [{ id: "recents", title: "Recents", count: 2, coverId: "p1" }];
+		if (name === command("photo_page"))
+			return {
+				assets: [
+					{ id: "p1", createdAt: 2, mediaType: "image", duration: null },
+					{ id: "v1", createdAt: 1, mediaType: "video", duration: 65 },
+				],
+				more: false,
+			};
+		if (name === command("photo_thumbnail")) return [];
+		if (name === command("pick")) args.result.onmessage({ files: [{ index: 0, name: "p1.jpg", mime: "image/jpeg" }] });
+		if (name === command("take")) return [1, 2, 3];
+	});
+	const directSend = vi.fn();
+	const { attach } = renderIphone(17, {
+		pickedFiles: { send: directSend, retry: vi.fn(), discard: vi.fn(), failed: false },
+	});
+	attach();
+	fireEvent.click(screen.getByRole("button", { name: "Album" }));
+	expect(await screen.findByText("1:05")).toBeVisible();
+	const expand = document.querySelector<HTMLButtonElement>("[data-expand-toggle]");
+	if (!expand) throw new Error("Missing expand toggle");
+	expect(expand).toHaveAttribute("aria-pressed", "false");
+	fireEvent.click(expand);
+	expect(expand).toHaveAttribute("aria-pressed", "true");
+	fireEvent.click(screen.getByRole("button", { name: "Select photo 1" }));
+	const orig = screen.getByRole("button", { name: "Original" });
+	fireEvent.click(orig);
+	expect(orig).toHaveAttribute("aria-pressed", "true");
+	fireEvent.click(screen.getByRole("button", { name: "Send (1)" }));
+	await waitFor(() => expect(directSend).toHaveBeenCalledWith([expect.objectContaining({ name: "p1.jpg" })], true));
+	expect(invoke).toHaveBeenCalledWith(
+		command("pick"),
+		expect.objectContaining({ photoIds: ["p1"], allowPhotoFit: false }),
+	);
 });

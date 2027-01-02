@@ -259,6 +259,7 @@ impl Bsk {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        crate::windows_process::hide_console(&mut command);
         let mut child = command.spawn().map_err(|_| "browser_not_installed")?;
         let input = child.stdin.take();
         let stdout = child.stdout.take().ok_or("operation_failed")?;

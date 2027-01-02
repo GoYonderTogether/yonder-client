@@ -154,11 +154,7 @@ pub(super) fn process(
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x08000000);
-        }
+        crate::windows_process::hide_console(&mut cmd);
         cmd.args([
             "-nostdin",
             "-xerror",

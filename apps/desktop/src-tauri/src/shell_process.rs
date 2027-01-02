@@ -85,30 +85,33 @@ impl Running {
 
 /// Where the command's own shell and exit wrapper are laid out for one spawn.
 pub struct Launch {
-    /// The program the spawned child is: the wrapper shell (or `cmd.exe` on Windows).
+    /// The program the spawned child is: `/bin/sh` on Unix, `pwsh.exe`/`powershell.exe` on Windows.
     pub program: PathBuf,
     pub args: Vec<String>,
-    /// On Windows, the pre-formatted command line for `cmd.exe /D /S /C`. Passed via `raw_arg`
-    /// so Rust does not backslash-escape the inner quotes (`cmd.exe` does not understand `\"`).
-    #[cfg(windows)]
-    pub raw_args: String,
 }
 
 #[cfg(any(windows, test))]
-fn windows_cmd_args(runner: &Path, script: &Path, exit_path: &Path) -> String {
-    format!(
-        "/D /S /C \"\"{}\" \"{}\" \"{}\"\"",
-        runner.display(),
-        script.display(),
-        exit_path.display()
-    )
+fn windows_launch_args(wrapper: &Path, script: &Path, exit_path: &Path) -> Vec<String> {
+    vec![
+        "-NoProfile".into(),
+        "-NonInteractive".into(),
+        "-ExecutionPolicy".into(),
+        "Bypass".into(),
+        "-File".into(),
+        wrapper.to_string_lossy().into_owned(),
+        script.to_string_lossy().into_owned(),
+        exit_path.to_string_lossy().into_owned(),
+    ]
 }
 
-/// The program to hand `script` to: the owner's default shell, `$SHELL` on Unix, PowerShell on
-/// Windows. A missing `$SHELL` falls back to `/bin/sh`, which every Unix has.
+/// The program to hand `script` to: the owner's default shell, `$SHELL` on Unix, or PowerShell
+/// (`pwsh.exe` preferred over Windows PowerShell 5.1) on Windows. A missing `$SHELL` falls back to
+/// `/bin/sh`, which every Unix has.
 pub fn default_shell() -> String {
     if cfg!(windows) {
-        return "powershell.exe".into();
+        return crate::windows_process::resolve_powershell()
+            .to_string_lossy()
+            .into_owned();
     }
     std::env::var("SHELL")
         .ok()
@@ -119,25 +122,25 @@ pub fn default_shell() -> String {
 /// The wrapper that runs the command and records its exit code beside the log.
 ///
 /// Unix passes the command, the `.exit` path and the user's shell as positional parameters, so no
-/// part of the command is ever re-quoted into a script. Windows writes the command to a `.ps1`
-/// file instead: `powershell -Command` would re-join arguments the command line router split, and
-/// the file keeps the command byte-for-byte.
+/// part of the command is ever re-quoted into a script. Windows launches `pwsh.exe` /
+/// `powershell.exe` directly with `wrapper.ps1` and `command.ps1` (no `cmd.exe` / `.cmd` hop): both
+/// files carry a UTF-8 BOM, console/pipeline output encoding is forced to UTF-8, and the exit code
+/// is written in `finally`.
 pub fn launch(job_dir: &Path, command: &str, shell: &str, exit_path: &Path) -> io::Result<Launch> {
     #[cfg(windows)]
     {
+        let _ = shell;
         let script = job_dir.join("command.ps1");
-        let mut bytes = vec![0xEF, 0xBB, 0xBF];
-        bytes.extend_from_slice(command.as_bytes());
-        std::fs::write(&script, bytes)?;
-        let runner = job_dir.join("runner.cmd");
-        std::fs::write(
-            &runner,
-            "@echo off\r\npowershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~1\"\r\n> \"%~2\" echo %ERRORLEVEL%\r\nexit /b 0\r\n",
+        crate::windows_process::write_ps1_with_bom(&script, command)?;
+        let wrapper = job_dir.join("wrapper.ps1");
+        crate::windows_process::write_ps1_with_bom(
+            &wrapper,
+            crate::windows_process::WINDOWS_WRAPPER_SCRIPT,
         )?;
+        let program = crate::windows_process::resolve_powershell();
         return Ok(Launch {
-            program: PathBuf::from("cmd.exe"),
-            args: Vec::new(),
-            raw_args: windows_cmd_args(&runner, &script, exit_path),
+            program,
+            args: windows_launch_args(&wrapper, &script, exit_path),
         });
     }
     #[cfg(not(windows))]
@@ -171,16 +174,8 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
         .open(log)?;
     let errors = output.try_clone()?;
     let mut command = Command::new(&launch.program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.raw_arg(&launch.raw_args);
-    }
-    #[cfg(not(windows))]
-    {
-        command.args(&launch.args);
-    }
     command
+        .args(&launch.args)
         .current_dir(workdir)
         .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::from(output))
@@ -194,18 +189,9 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
         command.process_group(0);
     }
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW: no console window for a background command.
-        command.creation_flags(0x0000_0200 | 0x0800_0000);
-    }
+    let child = crate::windows_process::spawn_hidden_in_job(&mut command)?;
+    #[cfg(not(windows))]
     let child = command.spawn()?;
-    #[cfg(windows)]
-    if let Err(error) = crate::shell_process_windows::assign(child.id()) {
-        // The tree bound is a kill guarantee, not a start requirement: without it `kill` still
-        // uses `taskkill /T`, so the command keeps running rather than failing to start.
-        let _ = error;
-    }
     Ok(child)
 }
 
@@ -225,14 +211,14 @@ pub fn kill_tree(child: &mut Child) {
     #[cfg(windows)]
     {
         if !crate::shell_process_windows::terminate(child.id()) {
-            use std::os::windows::process::CommandExt;
             use std::process::Command as Process;
-            let _ = Process::new("taskkill")
+            let mut kill_cmd = Process::new("taskkill");
+            kill_cmd
                 .args(["/PID", &child.id().to_string(), "/T", "/F"])
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .creation_flags(0x0800_0000)
-                .status();
+                .stderr(Stdio::null());
+            crate::windows_process::hide_console(&mut kill_cmd);
+            let _ = kill_cmd.status();
         }
         let _ = child.kill();
     }
@@ -258,14 +244,14 @@ pub fn kill_pid(pid: u32) {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
         use std::process::Command as Process;
-        let _ = Process::new("taskkill")
+        let mut kill_cmd = Process::new("taskkill");
+        kill_cmd
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(0x0800_0000)
-            .status();
+            .stderr(Stdio::null());
+        crate::windows_process::hide_console(&mut kill_cmd);
+        let _ = kill_cmd.status();
     }
     #[cfg(not(any(unix, windows)))]
     let _ = pid;
@@ -380,20 +366,29 @@ fn zombie(pid: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::windows_cmd_args;
+    use super::windows_launch_args;
     use std::path::Path;
 
     #[test]
-    fn windows_cmd_args_wraps_paths_for_cmd_s_without_backslash_escaping() {
-        let cmd = windows_cmd_args(
-            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\runner.cmd"),
+    fn windows_launch_args_invoke_powershell_directly_without_cmd() {
+        let args = windows_launch_args(
+            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\wrapper.ps1"),
             Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\command.ps1"),
-            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\1.exit"),
+            Path::new(r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\output.exit"),
         );
         assert_eq!(
-            cmd,
-            r#"/D /S /C ""C:\Users\Test User\AppData\Local\Yonder\jobs\1\runner.cmd" "C:\Users\Test User\AppData\Local\Yonder\jobs\1\command.ps1" "C:\Users\Test User\AppData\Local\Yonder\jobs\1\1.exit"""#
+            args,
+            vec![
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\wrapper.ps1",
+                r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\command.ps1",
+                r"C:\Users\Test User\AppData\Local\Yonder\jobs\1\output.exit",
+            ]
         );
-        assert!(!cmd.contains(r#"\""#));
+        assert!(!args.iter().any(|arg| arg.eq_ignore_ascii_case("cmd.exe")));
     }
 }

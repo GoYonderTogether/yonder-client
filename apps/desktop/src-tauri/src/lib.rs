@@ -136,7 +136,7 @@ mod shell;
 #[cfg(desktop)]
 mod shell_elevation;
 #[cfg(windows)]
-mod shell_elevation_windows;
+pub mod shell_elevation_windows;
 #[cfg(desktop)]
 mod shell_job;
 #[cfg(desktop)]
@@ -147,8 +147,10 @@ mod shell_process;
 mod shell_process_windows;
 #[cfg(desktop)]
 mod shell_runner;
-#[cfg(test)]
+#[cfg(desktop)]
 mod shell_test_support;
+#[cfg(desktop)]
+pub(crate) mod windows_process;
 
 // yonder-env: the runtime (Python, Node, Playwright, LibreOffice, scripts) for document artifacts.
 #[cfg(desktop)]

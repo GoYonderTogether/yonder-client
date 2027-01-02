@@ -10,15 +10,22 @@
 //! Nothing here runs on other platforms; the module is declared under `#[cfg(windows)]` only.
 
 use std::collections::HashMap;
+use std::io;
 use std::sync::Mutex;
 
-use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, FILETIME, HANDLE, STILL_ACTIVE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GetLastError, FILETIME, HANDLE, INVALID_HANDLE_VALUE, STILL_ACTIVE,
+};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-    PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+    GetExitCodeProcess, GetProcessTimes, OpenProcess, OpenThread, ResumeThread,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+    THREAD_SUSPEND_RESUME,
 };
 
 /// Job handles by the root pid. A `HANDLE` is a raw pointer; the mutex is what makes sharing safe.
@@ -56,6 +63,42 @@ pub fn assign(pid: u32) -> Result<(), ()> {
             .get_or_insert_with(HashMap::new)
             .insert(pid, Job(job));
         Ok(())
+    }
+}
+
+/// Resume every thread belonging to `pid` after spawning it with `CREATE_SUSPENDED` and assigning
+/// its Job Object. Fails honestly if no thread could be resumed so the caller can abort the child.
+pub fn resume_process_threads(pid: u32) -> io::Result<()> {
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let mut entry: THREADENTRY32 = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+        let mut resumed = 0usize;
+        let mut ok = Thread32First(snapshot, &mut entry);
+        while ok != 0 {
+            if entry.th32OwnerProcessID == pid {
+                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                if !thread.is_null() {
+                    if ResumeThread(thread) != u32::MAX {
+                        resumed += 1;
+                    }
+                    CloseHandle(thread);
+                }
+            }
+            entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+            ok = Thread32Next(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+        if resumed > 0 {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!(
+                "failed to resume suspended process {pid}"
+            )))
+        }
     }
 }
 

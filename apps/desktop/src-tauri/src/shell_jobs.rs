@@ -137,10 +137,10 @@ impl Job {
                 return false;
             }
             match entry.file_name().to_str() {
-                Some("output.log" | "output.exit" | "command.ps1" | "runner.cmd") => {}
+                Some("output.log" | "output.exit" | "command.ps1" | "wrapper.ps1" | "runner.cmd") => {}
                 Some(
-                    "command.sh" | "elevated.sh" | "elevated.cmd" | "elevated.marker"
-                    | "elevated.pid" | "elevated.group" | "elevation.kill",
+                    "command.sh" | "elevated.sh" | "elevated.cmd" | "elevated.json"
+                    | "elevated.marker" | "elevated.pid" | "elevated.group" | "elevation.kill",
                 ) if self.elevated => {}
                 _ => return false,
             }
