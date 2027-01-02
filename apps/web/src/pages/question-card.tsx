@@ -1,4 +1,9 @@
-import { emptyQuestionDraftAnswer, questionDraftAnswers, questionDraftPageReady } from "@yonder/chat-model";
+import {
+	emptyQuestionDraftAnswer,
+	type QuestionDraftAnswer,
+	questionDraftAnswers,
+	questionDraftPageReady,
+} from "@yonder/chat-model";
 import { InteractionCardActions, useQuestionCountdown } from "@yonder/chat-presentation";
 import {
 	type Attachment,
@@ -7,16 +12,17 @@ import {
 	type QuestionCard as QuestionCardView,
 	SETTINGS_CATALOG,
 } from "@yonder/protocol";
-import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
+import { Button, IconButton, InlineError, LoadingRow } from "@yonder/ui-components";
 import { useData, useDevices, useQuestionCardAction, useQuestionCardLocalHandoff, useSessions } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { TriangleAlert, WifiOff } from "lucide-react";
+import { ChevronLeft, ChevronRight, TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { hasLiveDeviceSnapshot } from "../lib/device-presence.ts";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
-import { CardReceipt, QuestionCardAnswers, QuestionCardFields, QuestionFrame } from "./question-card-fields.tsx";
+import { CardReceipt, QuestionCardFields, QuestionFrame } from "./question-card-fields.tsx";
 import { SettingAction } from "./setting-action.tsx";
 import { useQuestionDraft } from "./use-question-draft.ts";
 
@@ -26,21 +32,15 @@ export function WrittenReply({ send }: { send: ((body: string) => void) | undefi
 	const [answer, change] = useState(emptyQuestionDraftAnswer);
 	const body = answer.text.trim();
 	return (
-		<>
-			<QuestionCardFields
-				question={{ id: "reply", kind: "single", question: t("questionCards.custom") }}
-				answer={answer}
-				change={change}
-				disabled={!send}
-			/>
-			{answer.custom ? (
-				<InteractionCardActions as="div">
-					<Button variant="primary" disabled={!send || !body} onClick={() => send?.(body)}>
-						{t("questionCards.reply")}
-					</Button>
-				</InteractionCardActions>
-			) : null}
-		</>
+		<QuestionCardFields
+			chat="editing"
+			question={{ id: "reply", kind: "single", question: t("questionCards.custom") }}
+			answer={answer}
+			change={change}
+			disabled={!send}
+			commit={answer.custom ? () => send?.(body) : undefined}
+			canCommit={Boolean(body)}
+		/>
 	);
 }
 
@@ -194,29 +194,30 @@ export function QuestionCard({
 		id,
 		settled,
 	);
-	const page = Math.min(draft?.page ?? 0, card.questions.length - 1);
-	const answers = card.questions.flatMap((question) => {
-		const answer = card.answers?.find((answer) => answer.questionId === question.id);
-		return answer ? [{ question, answer }] : [];
-	});
-	const question = (settled ? answers[0]?.question : card.questions[page]) ?? card.questions[0];
+	const [reviewPage, setReviewPage] = useState<number>();
+	const [confirmSkip, setConfirmSkip] = useState(false);
+	const answered = card.state === "answered" && card.setting === undefined;
+	const chat = answered ? "answered" : "editing";
+	const total = card.questions.length;
+	const page = Math.min(answered ? (reviewPage ?? total - 1) : (draft?.page ?? 0), total - 1);
+	const question = card.questions[page];
 	if (!question) return null;
 
-	const multiple = card.questions.length > 1;
-	const last = page === card.questions.length - 1;
+	const multiple = total > 1 && card.setting === undefined;
+	const last = page === total - 1;
 	const late = Boolean(card.deadlineAt && (card.state === "open" || remaining === 0));
 	const disabled = mutation.isPending || !personId;
-	const selected = draft?.answers[question.id] ?? emptyQuestionDraftAnswer;
+	const saved = card.answers?.find((answer) => answer.questionId === question.id);
+	const selected = answered
+		? { optionIds: saved?.optionIds ?? [], text: saved?.text ?? "", custom: Boolean(saved?.text) }
+		: (draft?.answers[question.id] ?? emptyQuestionDraftAnswer);
 	const setting = isSettingId(card.setting) ? card.setting : undefined;
-	const outgoing = setting
-		? [{ questionId: "setting", optionIds: ["confirm"] }]
-		: draft
-			? questionDraftAnswers(card.questions, draft)
-			: [];
-	const pageReady = draft && questionDraftPageReady(question, draft);
-	const canSubmit =
-		Boolean(setting) ||
-		(outgoing.length > 0 && draft && card.questions.every((item) => questionDraftPageReady(item, draft)));
+	const pageReady = Boolean(draft && questionDraftPageReady(question, draft));
+	const canSubmit = Boolean(last && draft && pageReady && questionDraftAnswers(card.questions, draft).length);
+	const needsCommit =
+		question.kind !== "single" ||
+		selected.custom ||
+		(question.required === false && !selected.optionIds.length && canSubmit);
 	const time = card.answeredLate
 		? t("questionCards.lateAnswer")
 		: late
@@ -224,24 +225,21 @@ export function QuestionCard({
 			: remaining !== null
 				? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
 				: "";
-	const marker = (
-		<span className="flex flex-wrap items-baseline gap-[var(--spacing-2)]">
-			{multiple && !settled ? (
-				<span>
-					{page + 1} / {card.questions.length}
-				</span>
-			) : null}
-			{time ? (
-				<span role={late ? "status" : settled ? undefined : "timer"}>
-					{!late && !settled ? <span className="sr-only">{t("questionCards.timeRemaining")} </span> : null}
-					{time}
-				</span>
-			) : null}
+	const marker = time ? (
+		<span role={late ? "status" : settled ? undefined : "timer"}>
+			{!late && !settled ? <span className="sr-only">{t("questionCards.timeRemaining")} </span> : null}
+			{time}
 		</span>
-	);
+	) : undefined;
 
-	function submit(action: "answer" | "skip") {
-		if (submitting.current || settled || disconnected || disabled || (action === "answer" && !canSubmit)) return;
+	function submit(action: "answer" | "skip", current = draft) {
+		if (submitting.current || settled || disconnected || disabled) return;
+		const outgoing = setting
+			? [{ questionId: "setting", optionIds: ["confirm"] }]
+			: current && card.questions.every((item) => questionDraftPageReady(item, current))
+				? questionDraftAnswers(card.questions, current)
+				: [];
+		if (action === "answer" && !outgoing.length) return;
 		if (action === "answer" && Date.now() >= expires) return;
 		if (resumeKey && action === "skip") storage.remove(resumeKey);
 		const signature = JSON.stringify(action === "answer" ? outgoing : action);
@@ -255,24 +253,70 @@ export function QuestionCard({
 		});
 	}
 
+	function move(to: number) {
+		if (answered) setReviewPage(to);
+		else if (draft) save({ ...draft, page: to });
+	}
+
+	function change(answer: QuestionDraftAnswer) {
+		if (!draft || !question || settled || disabled || disconnected || submitting.current) return;
+		const picked = question.kind === "single" && !answer.custom && answer.optionIds.length > 0;
+		const next = {
+			page: picked && !last ? page + 1 : page,
+			answers: { ...draft.answers, [question.id]: answer },
+		};
+		save(next);
+		if (picked && last) submit("answer", next);
+	}
+
 	const skip = (
 		<Button
-			variant="secondary"
+			variant={multiple ? "ghost" : "secondary"}
+			size={multiple ? "sm" : "md"}
+			className={multiple ? "interaction-card-skip" : undefined}
 			disabled={disabled || disconnected}
 			loading={mutation.isPending && mutation.variables?.action === "skip"}
-			onClick={() => submit("skip")}
+			onClick={() => (multiple ? setConfirmSkip(true) : submit("skip"))}
 		>
 			{t("questionCards.skip")}
 		</Button>
 	);
+	const navigation =
+		multiple && (answered || !settled) ? (
+			<span className="interaction-card-pages">
+				<IconButton
+					size="sm"
+					aria-label={t("questionCards.back")}
+					disabled={!page || mutation.isPending}
+					onClick={() => move(page - 1)}
+				>
+					<ChevronLeft aria-hidden size={ICON_SIZE.sm} />
+				</IconButton>
+				<span>
+					{page + 1} / {total}
+				</span>
+				<IconButton
+					size="sm"
+					aria-label={t("questionCards.next")}
+					disabled={last || mutation.isPending || (!answered && !pageReady)}
+					onClick={() => move(page + 1)}
+				>
+					<ChevronRight aria-hidden size={ICON_SIZE.sm} />
+				</IconButton>
+				{marker}
+				{!settled && skip}
+			</span>
+		) : null;
 	return (
 		<QuestionFrame
 			question={question}
 			setting={card.setting !== undefined}
 			settled={settled}
-			marker={(multiple && !settled) || time ? marker : undefined}
+			chat={chat}
+			navigation={navigation}
+			marker={navigation ? undefined : marker}
 		>
-			{settled ? (
+			{settled && !answered ? (
 				card.state === "answered" && setting ? (
 					<CardReceipt
 						label={t(
@@ -283,8 +327,6 @@ export function QuestionCard({
 									: "questionCards.settingsUpdated",
 						)}
 					/>
-				) : card.state === "answered" ? (
-					<QuestionCardAnswers answers={answers} />
 				) : (
 					<p className="interaction-card-status" role="status">
 						{t(`questionCards.${card.state}`)}
@@ -321,41 +363,57 @@ export function QuestionCard({
 				</OnDevice>
 			) : card.setting !== undefined ? (
 				<InteractionCardActions as="div">{skip}</InteractionCardActions>
-			) : !draft && personId ? (
+			) : !draft && !settled && personId ? (
 				<LoadingRow label={t("app.loading")} />
 			) : (
 				<>
 					<QuestionCardFields
+						key={question.id}
 						question={question}
 						answer={selected}
 						attachments={attachments}
-						disabled={disabled}
-						change={(answer) => {
-							if (draft) save({ ...draft, answers: { ...draft.answers, [question.id]: answer } });
-						}}
+						disabled={disabled || settled || disconnected}
+						chat={chat}
+						change={change}
+						commit={!settled && last && needsCommit ? () => submit("answer") : undefined}
+						canCommit={canSubmit}
 					/>
-					<InteractionCardActions as="div">
-						{skip}
-						{draft && page > 0 ? (
-							<Button disabled={disabled} onClick={() => save({ ...draft, page: page - 1 })}>
-								{t("questionCards.back")}
-							</Button>
-						) : null}
-						<Button
-							variant="primary"
-							loading={mutation.isPending && mutation.variables?.action === "answer"}
-							disabled={disabled || (last && disconnected) || !(last ? canSubmit : pageReady)}
-							onClick={() => {
-								if (last) submit("answer");
-								else if (draft) save({ ...draft, page: page + 1 });
-							}}
-						>
-							{t(last ? (multiple ? "questionCards.submit" : "questionCards.reply") : "questionCards.next")}
-						</Button>
-					</InteractionCardActions>
+					{answered && !saved && <p className="interaction-card-status">{t("questionCards.skipped")}</p>}
+					{answered && multiple && (
+						<p className="interaction-card-status">
+							{t("questionCards.answered", { count: card.answers?.length ?? 0 })}
+						</p>
+					)}
 				</>
 			)}
-			{!settled && mutation.isError ? <InlineError>{t("questionCards.submitFailed")}</InlineError> : null}
+			{!settled && disconnected && !card.setting ? (
+				<p className="interaction-card-status" role="status">
+					{t("chat.reconnecting")}
+				</p>
+			) : !settled && mutation.isError ? (
+				mutation.variables?.action === "answer" && !card.setting && !disconnected && canSubmit ? (
+					<InlineError onRetry={() => submit("answer")} retryLabel={t("app.retry")}>
+						{t("questionCards.submitFailed")}
+					</InlineError>
+				) : (
+					<InlineError>{t("questionCards.submitFailed")}</InlineError>
+				)
+			) : null}
+			{confirmSkip && !settled && (
+				<ConfirmDialog
+					open
+					title={t("questionCards.skipConfirm")}
+					body={t("questionCards.skipHint")}
+					confirmLabel={t("questionCards.skipAll")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					onCancel={() => setConfirmSkip(false)}
+					onConfirm={() => {
+						setConfirmSkip(false);
+						submit("skip");
+					}}
+				/>
+			)}
 		</QuestionFrame>
 	);
 }

@@ -125,6 +125,7 @@ export function settleQuestion(card: Message, action: QuestionCardAction, late =
 					...message(`${card.id}-reply-10`, body, true),
 					clientNonce: action.clientNonce,
 					replyToId: card.id,
+					replyTo: { id: card.id, senderId: card.senderId, snippet: card.body ?? "" },
 					questionReply: { question: questions.map((item) => item.question).join("\n") },
 				}
 			: undefined;

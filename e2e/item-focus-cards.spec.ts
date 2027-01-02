@@ -87,15 +87,19 @@ test("one answer refreshes the original card, task and activity without a socket
 		item.state = "running";
 		item.endedAt = null;
 		item.relatedMessages = item.relatedMessages?.map((row) => (row.id === card.id ? result.card : row)) ?? [];
+		if (result.message) item.relatedMessages.push(result.message);
 		return r.fulfill({ json: result });
 	});
 
-	await source.getByText("市集路线", { exact: true }).click({ timeout: 5000 });
+	await expect(source.getByRole("button", { name: /^(回复|跳过|提交)$/ })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("question.png") });
-	await source.getByRole("button", { name: "回复", exact: true }).click();
+	await source.getByText("市集路线", { exact: true }).click({ timeout: 5000 });
 	await expect.poll(() => actions.length).toEqual(1);
-	await expect(source.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
 	await expect(focus.locator("[data-task-chat]")).toContainText("进行中");
+	await expect(source.getByRole("radio", { name: "市集路线" })).toBeChecked();
+	await expect(source.getByRole("radio", { name: "河畔路线" })).toBeDisabled();
+	await expect(focus.locator(`[data-message-id="${card.id}-reply-10"]`)).toHaveCount(0);
+	await expect(focus.getByText("市集路线", { exact: true })).toHaveCount(1);
 	await page.screenshot({ path: info.outputPath("question-sent.png") });
 	expect(actions[0]).toMatchObject({
 		action: "answer",

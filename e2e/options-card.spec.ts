@@ -19,10 +19,12 @@ for (const width of [390, 1180]) {
 			const { sent } = await isolateChat(page, { items: [card] });
 			await page.goto("/messages/main");
 			const question = page.getByRole("region", { name: card.body ?? "" });
-			await question.getByText("自己填写", { exact: true }).click();
+			await question.getByText("说说你的想法", { exact: true }).click();
 			const input = question.getByRole("textbox");
 			await expect(input).toBeFocused();
-			const reply = question.getByRole("button", { name: "回复", exact: true });
+			await expect(input).toHaveAttribute("placeholder", "说说你的想法");
+			await expect(question.getByRole("button", { name: "回复", exact: true })).toHaveCount(0);
+			const reply = question.getByRole("button", { name: "提交", exact: true });
 			await input.fill("  ");
 			await expect(reply).toBeDisabled();
 			const body = "请保留原来的 Markdown，方便我继续修改。";
@@ -33,7 +35,7 @@ for (const width of [390, 1180]) {
 			await page.reload();
 			await expect(question.getByRole("button", { name: body })).toHaveAttribute("aria-current", "true");
 			await expect(question.getByRole("button")).toHaveCount(1);
-			await expect(question.getByText("自己填写")).toHaveCount(0);
+			await expect(question.getByText("说说你的想法")).toHaveCount(0);
 		});
 
 		test("the Bot's question uses full-width choices and sends one reply", async ({ page }, info) => {
@@ -59,7 +61,7 @@ for (const width of [390, 1180]) {
 			await expect(
 				page.getByRole("region", { name: legacy.body ?? "" }).getByRole("button", { name: "PDF" }),
 			).toBeDisabled();
-			await expect(page.getByRole("region", { name: legacy.body ?? "" }).getByText("自己填写")).toHaveCount(0);
+			await expect(page.getByRole("region", { name: legacy.body ?? "" }).getByText("说说你的想法")).toHaveCount(0);
 			await expect(photo.locator("img")).toBeVisible();
 			await expect
 				.poll(() => photo.locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth))
